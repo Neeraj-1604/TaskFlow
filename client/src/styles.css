@@ -240,8 +240,7 @@ label:focus-visible {
 }
 
 .topbar-inner {
-    max-width: 1180px;
-    margin: 0 auto;
+    width: 100%;
     padding: 0.7rem 1.5rem;
     display: flex;
     align-items: center;
@@ -373,8 +372,7 @@ label:focus-visible {
 }
 
 .container {
-    max-width: 1120px;
-    margin: 0 auto;
+    width: 100%;
     padding: 2rem 1.5rem 4.5rem;
 }
 
@@ -1175,8 +1173,21 @@ textarea:focus-visible {
 
 .project-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(265px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
     gap: 1rem;
+    align-items: start;
+}
+
+@media (min-width: 1100px) {
+    .project-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+
+@media (min-width: 1600px) {
+    .project-grid {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
 }
 
 .project-card {
