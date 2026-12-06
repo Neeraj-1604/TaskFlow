@@ -82,7 +82,14 @@ same-origin. For a deployed client, set `VITE_API_URL` to the full API base URL
 (for example `https://taskflow-api.example.com/api/v1`); the API origin must be
 listed in `CORS_ORIGIN`.
 
-Requires a running PostgreSQL instance. Apply the schema once:
+Requires a running PostgreSQL instance. Apply the schema with the migration
+runner (idempotent, safe to re-run):
+
+```bash
+npm run migrate
+```
+
+Or, without the Node runner:
 
 ```bash
 psql -U <user> -d <db> -f database/migrations/init_schema.sql
@@ -124,6 +131,13 @@ The pipeline ships an image, not a running host. To deploy:
 
 ```bash
 docker pull ghcr.io/<owner>/<repo>/api:latest
+
+# 1. Apply the schema to the managed database first (idempotent).
+docker run --rm --env-file server/.env \
+  -e DB_HOST=<managed-postgres-host> \
+  ghcr.io/<owner>/<repo>/api:latest node database/migrate.js
+
+# 2. Start the API.
 docker run -d --name taskflow-api -p 5000:5000 \
   --env-file server/.env \
   -e DB_HOST=<managed-postgres-host> \
@@ -132,9 +146,33 @@ docker run -d --name taskflow-api -p 5000:5000 \
 
 On a managed platform that accepts a Dockerfile (Render, Railway, Fly.io), point
 it at `server/Dockerfile` with the repository root as build context and set the
-same environment variables. Remember to set `CORS_ORIGIN` to the client origin
-instead of `*` and to run the migration against the managed database before the
-first boot.
+same environment variables. `npm run migrate` (or the one-off container above)
+replaces the Compose entrypoint hook, which only fires on an empty volume.
+
+### Production checklist
+
+- **`CORS_ORIGIN` must list exact origins.** The server refuses to boot in
+  production with `*`, since credentialed CORS would otherwise reflect any site:
+  `CORS_ORIGIN=https://app.example.com` (no trailing slash, no path).
+- **`TRUST_PROXY`** defaults to `1` in production, which is right for one managed
+  host or nginx in front of the API. Set `TRUST_PROXY=false` when the container
+  is exposed directly, or the hop count when there are more proxies. Getting this
+  wrong silently makes every user share one rate-limit bucket.
+- **Pick the cookie topology.** `COOKIE_SAME_SITE=strict` (default) requires the
+  client and API to be same-site — for example the client on `app.example.com`
+  and the API on `app.example.com/api`. If the client is on a different site
+  (Vercel + Render), set `COOKIE_SAME_SITE=none`; browsers then only deliver the
+  refresh cookie over HTTPS, which production enforces with `Secure`.
+- **HTTPS is required** in production: the refresh cookie is `Secure`, and
+  `SameSite=None` is ignored without it.
+- **Use a non-superuser database role** on managed Postgres; it only needs
+  owner rights on the app database (the Compose container creates a superuser
+  for convenience, which is not what you want in production).
+- **The client ships separately.** The API image excludes `client/`; build it
+  with `npm run build` in `client/` and serve `client/dist` from static hosting,
+  setting `VITE_API_URL` to the API base URL (`https://api.example.com/api/v1`)
+  and listing that origin in `CORS_ORIGIN`. Set `VITE_API_URL` at build time —
+  Vite inlines it.
 
 ## Environment variables
 
@@ -142,7 +180,10 @@ first boot.
 |----------|----------|-------|
 | `PORT` | no | Defaults to `5000`. |
 | `NODE_ENV` | no | `development` by default; `production` in the image. |
-| `CORS_ORIGIN` | no | Comma-separated origins or `*`. |
+| `CORS_ORIGIN` | no | Comma-separated origins or `*` (local only; production refuses `*`). |
+| `TRUST_PROXY` | no | Proxy hop count or Express preset. Defaults to `1` in production, `false` otherwise. |
+| `COOKIE_SAME_SITE` | no | `strict` (default), `lax`, or `none` for a cross-site client. |
+| `COOKIE_DOMAIN` | no | Host-only by default; set to e.g. `.example.com` to share across subdomains. |
 | `LOG_LEVEL` | no | Winston level, defaults to `info`. |
 | `DB_HOST` / `DB_PORT` | yes / no | Port defaults to `5432`. `db` inside Compose. |
 | `DB_USER` / `DB_PASSWORD` / `DB_NAME` | yes | |
@@ -165,7 +206,9 @@ readable list of what is missing.
 ├── .github/workflows/ci.yml    # tests, image build, GHCR publish
 ├── server/
 │   ├── Dockerfile
-│   ├── database/migrations/    # init_schema.sql
+│   ├── database/
+│   │   ├── migrate.js          # idempotent migration runner (npm run migrate)
+│   │   └── migrations/         # init_schema.sql
 │   ├── src/
 │   │   ├── app.js              # Express app (no listen)
 │   │   ├── server.js           # listen + graceful shutdown

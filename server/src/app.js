@@ -19,6 +19,11 @@ const app = express();
 // Do not advertise the framework in responses.
 app.disable('x-powered-by');
 
+// Behind a proxy the socket IP is the proxy's, so rate limiting (and req.ip
+// generally) needs the real client address from X-Forwarded-For. The hop count
+// is configurable through TRUST_PROXY; see src/config/env.js.
+app.set('trust proxy', env.trustProxy);
+
 // Security headers. CSP is relaxed just enough for Swagger UI's inline
 // assets; tighten it further once the client is served from a known origin.
 app.use(
@@ -35,10 +40,12 @@ app.use(
 );
 
 // CORS is configurable through CORS_ORIGIN (comma-separated list or `*`).
-// `origin: true` reflects the request origin, which works with cookies.
+// `origin: true` reflects the request origin, which works with cookies; in
+// production env.js rejects `*` because reflecting any origin with credentials
+// would let unrelated sites make authenticated calls.
 app.use(
     cors({
-        origin: env.corsOrigin === '*' ? true : env.corsOrigin.split(',').map((origin) => origin.trim()),
+        origin: env.cors.origins === '*' ? true : env.cors.origins,
         credentials: true,
     })
 );
