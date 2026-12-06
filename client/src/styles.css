@@ -2481,3 +2481,76 @@ textarea:focus-visible {
         scroll-behavior: auto !important;
     }
 }
+
+/* ---------- signature dashboard layer ---------- */
+
+.topbar-motto {
+    color: var(--muted);
+    font-size: 0.72rem;
+    letter-spacing: 0.01em;
+    opacity: 0.82;
+}
+
+.dashboard-welcome {
+    position: relative;
+    min-height: 285px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 2rem;
+    margin: -0.2rem -1.5rem 2.25rem;
+    padding: 3.2rem 3rem 3.1rem;
+    overflow: hidden;
+    border: 1px solid color-mix(in srgb, var(--primary) 18%, var(--border));
+    border-radius: 0 0 30px 30px;
+    background:
+        radial-gradient(circle at 84% 36%, color-mix(in srgb, var(--violet) 22%, transparent), transparent 26%),
+        radial-gradient(circle at 68% 120%, color-mix(in srgb, #38bdf8 14%, transparent), transparent 34%),
+        linear-gradient(115deg, color-mix(in srgb, var(--surface) 90%, var(--primary-soft)), var(--surface));
+    box-shadow: 0 22px 55px -38px var(--primary);
+}
+
+.dashboard-welcome::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    opacity: 0.45;
+    pointer-events: none;
+    background-image: linear-gradient(135deg, transparent 0 48%, color-mix(in srgb, var(--primary) 8%, transparent) 48% 49%, transparent 49% 100%);
+    background-size: 34px 34px;
+    mask-image: linear-gradient(to right, #000, transparent 74%);
+}
+
+.dashboard-welcome-copy { position: relative; z-index: 1; max-width: 650px; }
+.eyebrow-accent { color: var(--primary); }
+.dashboard-welcome h1 { margin: 0.55rem 0 0.8rem; font-size: clamp(2.3rem, 5vw, 4.1rem); line-height: 0.98; letter-spacing: -0.065em; }
+.dashboard-lede { max-width: 52ch; color: var(--muted); font-size: 1rem; }
+.dashboard-actions { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; margin-top: 1.5rem; }
+.dashboard-note { display: inline-flex; align-items: center; gap: 0.55rem; color: var(--muted); font-size: 0.76rem; }
+.dashboard-note .status-pulse { width: 6px; height: 6px; }
+
+.dashboard-orbit { position: relative; width: 240px; height: 200px; flex-shrink: 0; margin-right: 2rem; }
+.orbit-ring { position: absolute; border: 1px solid color-mix(in srgb, var(--primary) 30%, transparent); border-radius: 50%; transform: rotate(-22deg); }
+.orbit-ring-one { inset: 17px 0 17px 0; border-right-color: color-mix(in srgb, var(--violet) 60%, transparent); animation: orbit-spin 16s linear infinite; }
+.orbit-ring-two { inset: 0 35px; transform: rotate(64deg); border-color: color-mix(in srgb, #38bdf8 38%, transparent); animation: orbit-spin 11s linear infinite reverse; }
+.orbit-core { position: absolute; inset: 72px 92px; display: grid; place-items: center; border-radius: 18px; background: var(--gradient); color: #fff; font-size: 0.86rem; font-weight: 800; letter-spacing: 0.04em; box-shadow: 0 16px 32px -12px var(--primary); transform: rotate(-8deg); }
+.orbit-spark { position: absolute; color: var(--primary); font-size: 1.35rem; animation: float-spark 3.5s ease-in-out infinite; }
+.orbit-spark-one { top: 10px; right: 23px; color: var(--violet); }
+.orbit-spark-two { bottom: 10px; left: 16px; color: #38bdf8; animation-delay: -1.7s; }
+.projects-page-head { align-items: center; margin-bottom: 1rem; }
+.projects-title { display: flex; align-items: center; gap: 0.55rem; margin-top: 0.35rem; font-size: 1.45rem; }
+.project-card { min-height: 198px; padding: 1.3rem; }
+.project-card h2 { font-size: 1.12rem; }
+.project-card-foot { padding-top: 0.9rem; }
+.project-hero-featured { box-shadow: var(--shadow), 0 0 0 1px color-mix(in srgb, var(--primary) 7%, transparent); }
+
+@keyframes orbit-spin { to { transform: rotate(338deg); } }
+@keyframes float-spark { 0%, 100% { transform: translateY(0) scale(1); opacity: 0.7; } 50% { transform: translateY(-9px) scale(1.12); opacity: 1; } }
+
+@media (max-width: 700px) {
+    .topbar-motto { display: none; }
+    .dashboard-welcome { min-height: 330px; margin-left: -1rem; margin-right: -1rem; padding: 2.6rem 1.3rem 2rem; align-items: flex-start; }
+    .dashboard-welcome h1 { font-size: 2.55rem; max-width: 9ch; }
+    .dashboard-orbit { position: absolute; right: -66px; bottom: -18px; opacity: 0.72; transform: scale(0.82); transform-origin: bottom right; }
+    .projects-page-head { margin-top: 0; }
+}

@@ -355,7 +355,7 @@ export default function ProjectDetail() {
             </Link>
 
             <section
-                className="card project-hero"
+                className="card project-hero project-hero-featured"
                 style={{ '--hue': hueFromString(project.id || project.name) }}
             >
                 <div className="project-hero-main">

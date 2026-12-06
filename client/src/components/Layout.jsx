@@ -29,6 +29,8 @@ export default function Layout() {
                         </NavLink>
                     </nav>
 
+                    <span className="topbar-motto">Build momentum, one task at a time.</span>
+
                     <div className="workspace-status" aria-label="Workspace status">
                         <span className="status-pulse" aria-hidden="true" />
                         <span>Workspace live</span>

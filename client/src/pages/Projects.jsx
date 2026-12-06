@@ -55,28 +55,50 @@ export default function Projects() {
 
     return (
         <>
-            <div className="page-head">
-                <div>
-                    <span className="eyebrow">Workspace</span>
+            <section className="dashboard-welcome">
+                <div className="dashboard-welcome-copy">
+                    <span className="eyebrow eyebrow-accent">Workspace / Today</span>
                     <h1>
+                        Make room for <span className="gradient-text">big ideas.</span>
+                    </h1>
+                    <p className="dashboard-lede">
+                        Hi {user?.name?.split(' ')[0] || 'there'} — your team&apos;s work, gathered in one
+                        calm place and ready to move forward.
+                    </p>
+                    <div className="dashboard-actions">
+                        <button
+                            type="button"
+                            className="btn btn-primary"
+                            onClick={() => setShowForm((open) => !open)}
+                        >
+                            <PlusIcon size={17} />
+                            {showForm ? 'Cancel' : 'Start a project'}
+                        </button>
+                        <span className="dashboard-note">
+                            <span className="status-pulse" aria-hidden="true" />
+                            {loading ? 'Syncing workspace' : `${projects.length} project${projects.length === 1 ? '' : 's'} in your orbit`}
+                        </span>
+                    </div>
+                </div>
+                <div className="dashboard-orbit" aria-hidden="true">
+                    <span className="orbit-ring orbit-ring-one" />
+                    <span className="orbit-ring orbit-ring-two" />
+                    <span className="orbit-core">TF</span>
+                    <span className="orbit-spark orbit-spark-one">✦</span>
+                    <span className="orbit-spark orbit-spark-two">✦</span>
+                </div>
+            </section>
+
+            <div className="page-head projects-page-head">
+                <div>
+                    <span className="eyebrow">Your space</span>
+                    <h2 className="projects-title">
                         Projects
                         {!loading && projects.length > 0 && (
                             <span className="count-pill">{projects.length}</span>
                         )}
-                    </h1>
-                    <p className="muted">
-                        Hi {user?.name?.split(' ')[0] || 'there'} — here is everything you&apos;re
-                        part of.
-                    </p>
+                    </h2>
                 </div>
-                <button
-                    type="button"
-                    className="btn btn-primary"
-                    onClick={() => setShowForm((open) => !open)}
-                >
-                    <PlusIcon size={17} />
-                    {showForm ? 'Cancel' : 'New project'}
-                </button>
             </div>
 
             {error && <div className="banner banner-error">{error}</div>}
