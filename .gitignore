@@ -21,6 +21,9 @@ yarn-error.log*
 server/uploads/*
 !server/uploads/.gitkeep
 
+# Builds
+client/dist/
+
 # Testing / Coverage
 coverage/
 

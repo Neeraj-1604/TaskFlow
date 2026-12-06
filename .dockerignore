@@ -1,0 +1,20 @@
+# Build context is the repository root; keep it small.
+.git
+.github
+**/node_modules
+**/coverage
+**/npm-debug.log*
+**/*.log
+
+# The client is not part of the API image (yet).
+client
+
+# Never bake secrets into an image; containers get them from the environment.
+**/.env
+**/.env.*
+!**/.env.example
+
+# Runtime upload buffer and docs are not needed inside the image.
+server/uploads/*
+!server/uploads/.gitkeep
+*.md

@@ -19,7 +19,12 @@ process.env.DB_USER = process.env.DB_USER || 'postgres';
 process.env.DB_PASSWORD = process.env.DB_PASSWORD || 'postgres';
 
 // Never run tests against the development database.
-process.env.DB_NAME = process.env.TEST_DB_NAME || `${process.env.DB_NAME || 'taskflow'}_test`;
+// `setupFiles` runs once per test file in the same worker process, so this
+// must stay idempotent: remember the real database name once, then derive
+// the test name from it instead of appending `_test` to its own output.
+const baseDbName = (process.env.BASE_DB_NAME || process.env.DB_NAME || 'taskflow').replace(/_test$/, '');
+process.env.BASE_DB_NAME = baseDbName;
+process.env.DB_NAME = process.env.TEST_DB_NAME || `${baseDbName}_test`;
 
 process.env.CLOUDINARY_CLOUD_NAME = process.env.CLOUDINARY_CLOUD_NAME || 'test-cloud';
 process.env.CLOUDINARY_API_KEY = process.env.CLOUDINARY_API_KEY || 'test-key';

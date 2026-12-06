@@ -1,0 +1,57 @@
+# TaskFlow — PostgreSQL + API.
+#
+#   cp server/.env.example server/.env   # fill in the secrets
+#   docker compose --env-file server/.env up --build
+#
+# The API is on http://localhost:5000 (health at /health, docs at /api-docs).
+
+name: taskflow
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${DB_USER:-taskflow}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-taskflow}
+      POSTGRES_DB: ${DB_NAME:-taskflow}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      # Runs once, only while the data volume is empty, so a fresh stack
+      # already has the schema.
+      - ./server/database/migrations/init_schema.sql:/docker-entrypoint-initdb.d/01-init_schema.sql:ro
+    ports:
+      - "${DB_PORT:-5432}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+
+  api:
+    build:
+      context: .
+      dockerfile: server/Dockerfile
+    restart: unless-stopped
+    # JWT and Cloudinary secrets stay out of this file and out of the image.
+    env_file:
+      - path: ./server/.env
+        required: false
+    environment:
+      NODE_ENV: production
+      PORT: 5000
+      # The service name is the hostname inside the Compose network.
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_USER: ${DB_USER:-taskflow}
+      DB_PASSWORD: ${DB_PASSWORD:-taskflow}
+      DB_NAME: ${DB_NAME:-taskflow}
+    ports:
+      - "${API_PORT:-5000}:5000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  pgdata:

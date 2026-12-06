@@ -19,9 +19,9 @@
 | 9 | File attachments (Multer + Cloudinary) | ✅ Completed |
 | 10 | Logging, Swagger, rate limiting, Helmet, CORS | ✅ Completed |
 | 11 | Testing (Jest + Supertest) | ✅ Completed |
-| 12 | Docker | ⬜ Upcoming |
-| 13 | CI/CD & deployment | ⬜ Upcoming |
-| 14 | React client, review | ⬜ Upcoming |
+| 12 | Docker | ✅ Completed |
+| 13 | CI/CD & deployment | ✅ Completed |
+| 14 | React client, review | ✅ Completed |
 
 ---
 
@@ -211,3 +211,179 @@ CREATE DATABASE taskflow_test;
    External, slow, or non-deterministic boundaries: cloud storage, email, payment providers, clocks. Keep your own code and database real whenever practical.
 5. **Why `--runInBand` for this suite?**
    All files share one test database and reset the `public` schema. Running in parallel would let one file drop tables while another is querying them. A per-worker database would allow parallelism, at the cost of more setup complexity.
+
+---
+
+## Day 12: Docker & Docker Compose
+
+### Key Concepts & Architectural Decisions
+1. **Multi-stage build (`server/Dockerfile`):**
+   - `deps` installs production dependencies with `npm ci --omit=dev` on `node:22-alpine`; `runtime` copies only `node_modules`, `src`, `database` and the manifest.
+   - Manifests are copied before the source, so the dependency layer stays cached until `package-lock.json` changes.
+   - Result: devDependencies (Jest, Nodemon) never reach the production image.
+2. **Build context is the repository root:**
+   - `docker-compose.yml` builds with `context: .` and `dockerfile: server/Dockerfile`.
+   - One `.dockerignore` covers the whole monorepo (`.git`, `node_modules`, `client`, `.env*`, `uploads`), which is what keeps the context small when the React client arrives.
+3. **Secrets never enter the image:**
+   - `.dockerignore` excludes every `.env*`; the image receives config through Compose `env_file` / `-e` at run time.
+   - `env.js` still fails fast, so a missing secret surfaces as a readable startup error instead of a 500 later.
+4. **Non-root + signal handling:**
+   - `USER node`, and `/sbin/tini` is the entrypoint so zombies are reaped and `SIGTERM` reaches Node.
+   - `src/server.js` already closes the HTTP server and the PostgreSQL pool on `SIGTERM`, so `docker stop` is graceful instead of a 10-second `SIGKILL`.
+5. **Docker `HEALTHCHECK`:**
+   - The image fetches `/health` with Node's built-in `fetch` (no `curl` in an alpine Node image) and exits non-zero when the DB ping fails.
+   - Compose then reports the container as `healthy`/`unhealthy`, not just `running`.
+6. **Compose topology:**
+   - `db` uses a named `pgdata` volume plus `server/database/migrations/init_schema.sql` mounted into `/docker-entrypoint-initdb.d`, so the schema exists on the first boot of a fresh volume.
+   - `api` gets `DB_HOST=db` (service name = DNS name), and `depends_on: db: condition: service_healthy` prevents the classic "connection refused because PostgreSQL is still starting" race.
+   - The schema SQL is idempotent only on an empty volume; it is **not** re-applied on restart, which is exactly the Postgres init behaviour we want.
+7. **Why not bake the schema into the API image?**
+   - Migrations belong to the database, not the web process. Keeping them in `database/migrations` and mounting them means tests, local dev and Docker all run the same file.
+8. **Why `--env-file server/.env` on Compose?**
+   - Compose interpolates `${DB_USER}` / `${DB_NAME}` from the CLI env file, while `env_file` hands the whole file to the api container. Two mechanisms, one source of truth.
+
+### Bugs Found and Fixed While Completing This Phase
+- `tests/setup.js` appended `_test` to `DB_NAME` on every run. Jest executes `setupFiles` once per test file in a shared worker process, so the second file looked for `taskflow_test_test` and all 81 tests failed. It now remembers the base name once (`BASE_DB_NAME`) and strips a trailing `_test`, making it idempotent.
+
+### How to Run the Stack
+```bash
+cp server/.env.example server/.env   # fill in secrets
+docker compose --env-file server/.env up --build
+docker compose --env-file server/.env logs -f api
+docker compose --env-file server/.env down -v
+```
+
+### Common Mistakes
+- Copying `.env` into the image "just for now" (the secret is now in every layer and in the registry).
+- Running as root, or using `node` as PID 1 without a signal-forwarding init.
+- `COPY . .` with a missing `.dockerignore` — `node_modules` and `.git` bloat the context and can leak history.
+- Starting the API before PostgreSQL is ready (`depends_on` alone does not wait for readiness, only for the container to start).
+- Re-running the schema file on restart: `CREATE TABLE` fails, or worse, a future `DROP` wipes real data.
+- Publishing a `latest` image with no immutable tag, so rollbacks are impossible.
+
+### Interview Questions
+1. **Why a multi-stage build here?**
+   Build-time tooling and devDependencies stay out of the runtime image. The final layer copies only production `node_modules` and source, so the image is smaller and has a smaller attack surface.
+2. **How does the container shut down gracefully?**
+   `tini` forwards `SIGTERM`, `server.js` stops accepting connections, closes the pool, then exits; a 10-second timer forces exit if a query hangs. Without the handler, Docker waits 10s and sends `SIGKILL`.
+3. **Why is `depends_on: service_healthy` not enough in general?**
+   It handles container readiness (the healthcheck), not application readiness. A database can be healthy while a migration is still running, so production setups usually add retries in the app or a dedicated migration step.
+4. **What belongs in an image and what does not?**
+   Code, dependencies and static assets belong in it. Secrets, `.env` files, `node_modules` from the host, git history and user uploads do not.
+5. **Named volume vs bind mount for PostgreSQL?**
+   A named volume is managed by Docker, portable and much faster on macOS/Windows. A bind mount is easier to inspect and back up on Linux, but couples the data directory to a host path and permissions.
+
+---
+
+## Day 13: CI/CD with GitHub Actions
+
+### Key Concepts & Architectural Decisions
+1. **Two jobs, one dependency edge:**
+   - `test` runs `npm ci` + `npm test` against a `postgres:16-alpine` **service container**; `image` needs `test`, so a red suite blocks publishing.
+   - The service container supplies the database over `localhost:5432`, and its `--health-cmd` makes GitHub wait before the steps run.
+2. **A real database in CI, not a mock:**
+   - The suite resets the `public` schema per file and creates `taskflow_test` itself, so CI needs a real PostgreSQL — the same reason the tests are integration-style.
+   - Credentials come from job-level `env`, and `tests/setup.js` uses `dotenv` without overwriting existing variables, so CI values win over any local `.env`.
+3. **Caching:**
+   - `actions/setup-node` caches npm keyed on `server/package-lock.json` (not the root lockfile, which has no dependencies).
+   - The image job uses BuildKit's `type=gha` cache, so layers are reused across runs.
+4. **The image smoke test:**
+   - The suite never boots the container, so a broken `CMD`, a missing file, or a bad `USER` would pass tests and fail in production.
+   - The job builds with `load: true`, runs the image with `--network host` against the service database, and polls `/health` for up to 60 seconds. On failure it prints `docker logs`.
+5. **Publishing to GHCR:**
+   - Docker image references must be lowercase, so the name is computed with `${GITHUB_REPOSITORY,,}` rather than `${{ github.repository }}`.
+   - Pushes use the built-in `GITHUB_TOKEN` with `packages: write`; no long-lived registry secret is needed. Pull requests build but do not push.
+   - Two tags: immutable `<git-sha>` and moving `latest`. The SHA tag is what makes rollback possible.
+6. **Concurrency:**
+   - `concurrency: ci-${{ github.ref }}` with `cancel-in-progress: true` cancels superseded runs on the same branch, saving minutes and avoiding a stale `latest` push.
+7. **Why the pipeline stops at a published image:**
+   - The deploy step lives on the hosting platform (Render/Railway/Fly.io) or a server that pulls the image. The repository ships the artifact; the platform owns the run.
+
+### Common Mistakes
+- Building the image before tests pass, so a broken commit still reaches the registry.
+- Using `pull_request_target`, which runs untrusted PR code with repository secrets.
+- Forgetting `permissions: packages: write`, so the GHCR push fails with a 403.
+- Pushing an uppercase image name (Docker rejects it).
+- Hard-coding database passwords in workflow YAML instead of using service-container env or secrets.
+- Depending on the service being ready without a health check (flaky "connection refused" runs).
+- Testing only `localhost` and never checking the built image, which is what actually ships.
+
+### Interview Questions
+1. **What does the pipeline verify that the local test run does not?**
+   Three things: the dependency install works from a clean environment (`npm ci` on the lockfile), the suite passes against a fresh PostgreSQL, and the image boots and answers `/health`.
+2. **Why `npm ci` instead of `npm install` in CI?**
+   `npm ci` deletes `node_modules`, installs exactly from the lockfile and fails if the manifest and lockfile disagree — deterministic and faster than `npm install`.
+3. **Service containers vs a separate database job with `docker run`?**
+   Service containers are managed by the runner: networking, logs and teardown are automatic. A manual `docker run` gives more control (init scripts, volumes) at the cost of cleanup code.
+4. **What is the rollback story for this pipeline?**
+   Every push publishes a `<git-sha>` tag. A bad deploy is rolled back by running that older tag (or re-running the older workflow), not by rebuilding `latest`.
+5. **How would you add real deployment?**
+   Add a `deploy` job that needs `image` and only runs on `push` to `main`, authenticated with a platform token or a server SSH key, invoking `docker compose pull && up -d` against the new SHA tag. Keep it behind a GitHub Environment with required reviewers for production.
+
+> Phase checks: this phase was completed end-to-end as requested (two questions are worth revisiting on your own: why secrets must come from the environment, and why the SHA tag is the rollback story).
+
+---
+
+## Day 14: React Client
+
+### What Was Built
+
+A minimal Vite + React 18 client in `client/` that consumes the existing API — no backend changes were needed.
+
+- **Auth:** register, login, logout, session restore through `GET /auth/me`.
+- **Projects:** list, create, open, edit (owner/admin), delete (owner).
+- **Tasks:** list with status/priority filters, search and pagination; create with assignee and due date; inline status change; full editing and deletion in the task drawer.
+- **Comments & attachments:** loaded per task in the drawer; add/delete comments, upload/delete files.
+- **Members:** invite by email, change roles (owner only), remove or leave, with the UI reflecting the same RBAC rules as the API.
+
+### Key Concepts & Architectural Decisions
+1. **Vite dev proxy instead of CORS in development:**
+   - `vite.config.js` proxies `/api` to `localhost:5000`. The browser thinks it is talking to the same origin, so the `httpOnly` refresh cookie is sent normally and the API's CORS config is not exercised locally.
+   - In production the client sets `VITE_API_URL` to the API origin, which must also be in `CORS_ORIGIN`; `credentials: 'include'` keeps the cookie working cross-origin.
+2. **Access token vs refresh token in the browser:**
+   - The access token (15 min) is attached as `Authorization: Bearer`. It is kept in memory and mirrored to `localStorage` only so a page reload does not log the user out.
+   - The refresh token stays in an `httpOnly` cookie that JavaScript cannot read, so it is not exposed to XSS. Refresh happens with a plain `fetch(..., { credentials: 'include' })`.
+3. **Refresh-once-and-replay (no infinite loops):**
+   - `api.js` retries a request once on `401`, after a single in-flight refresh shared by concurrent callers (`refreshInFlight`). Auth mutations (`login`, `register`, `refresh`, `logout`) skip the retry so a bad password cannot loop.
+4. **One API wrapper, one error format:**
+   - All requests go through `api.get/post/patch/delete/upload`, which unwraps the `{ success, data, message }` envelope and flattens Zod `errors` into one readable message for banners.
+   - `FormData` uploads omit `Content-Type` so the browser adds the multipart boundary itself.
+5. **RBAC in the UI mirrors the server, it does not replace it:**
+   - Buttons are hidden based on `currentUserRole` and ownership, but every endpoint re-checks permissions. Hiding a button is UX, not security.
+6. **Route guard + boot screen:**
+   - `ProtectedRoute` waits for session restoration before redirecting, preventing a flash of `/login` for users with a valid token.
+7. **Drawer instead of a second page for task details:**
+   - The task, its comments and its attachments load together with `Promise.all`, and edits merge into the list state so the board stays in sync without a full refetch.
+
+### How to Run
+```bash
+# terminal 1 — API
+cd server && npm run dev
+
+# terminal 2 — client
+cd client && npm install && npm run dev   # http://localhost:5173
+```
+
+Production build: `cd client && npm run build` (output in `client/dist/`, gitignored).
+
+### Common Mistakes
+- Storing the refresh token in `localStorage` "because it is easier" — that hands XSS a long-lived credential.
+- Showing a login redirect before `/auth/me` finishes, so a refresh looks like a logout.
+- Retrying a 401 blindly on the login call, creating a refresh loop.
+- Setting `Content-Type: application/json` manually on `FormData` — the multipart boundary is lost and Multer rejects the request.
+- Duplicating permission logic only in the UI and assuming it is enforced.
+- Building the client into the API Docker image or committing `client/dist`.
+
+### Interview Questions
+1. **Why keep the access token in memory?**
+   It is short-lived and only needed per request; memory avoids persistence for XSS to read. Mirroring to `localStorage` is a trade-off to survive reloads — a stricter design would keep it in memory only and silently refresh on boot.
+2. **How does silent refresh work here?**
+   A request gets `401`, the wrapper calls `POST /auth/refresh` with the `httpOnly` cookie, receives a new access token, and replays the original request once. Concurrent 401s share one refresh promise.
+3. **Why does the UI hide actions the API already blocks?**
+   UX: no dead buttons for members. Security still lives server-side, since anyone can call the API directly.
+4. **Why is the dev proxy better than allowing `localhost:5173` in CORS?**
+   It keeps cookies same-origin in development and removes a CORS variable from local debugging; production still needs a real `CORS_ORIGIN` because the client is served from another host.
+5. **Where would you add state management or caching next?**
+   A data library (TanStack Query) for request caching, retries and invalidation, plus a small store for filters — the current `useState` approach is fine at this size but refetches more than necessary.
+
+> Phase check: the client was built against a live API contract and the production bundle builds cleanly. Visual review in a browser is still yours to do (no browser was available in this environment).
