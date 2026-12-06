@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
+import AuthShell from '../components/AuthShell.jsx';
 import { useAuth } from '../lib/AuthContext.jsx';
 
 export default function Login() {
@@ -29,50 +30,46 @@ export default function Login() {
     };
 
     return (
-        <div className="auth-shell">
-            <div className="auth-card">
-                <div className="auth-brand">
-                    <span className="brand-mark">TF</span>
-                    <h1>TaskFlow</h1>
-                </div>
-                <p className="auth-subtitle">Sign in to manage your projects and tasks.</p>
-
-                {error && <div className="banner banner-error">{error}</div>}
-
-                <form onSubmit={handleSubmit} className="stack">
-                    <label className="field">
-                        <span>Email</span>
-                        <input
-                            type="email"
-                            autoComplete="email"
-                            required
-                            value={form.email}
-                            onChange={update('email')}
-                            placeholder="you@example.com"
-                        />
-                    </label>
-
-                    <label className="field">
-                        <span>Password</span>
-                        <input
-                            type="password"
-                            autoComplete="current-password"
-                            required
-                            value={form.password}
-                            onChange={update('password')}
-                            placeholder="••••••••"
-                        />
-                    </label>
-
-                    <button type="submit" className="btn btn-primary btn-block" disabled={submitting}>
-                        {submitting ? 'Signing in…' : 'Sign in'}
-                    </button>
-                </form>
-
-                <p className="auth-footer">
+        <AuthShell
+            title="Welcome back"
+            subtitle="Sign in to manage your projects and tasks."
+            footer={
+                <>
                     New here? <Link to="/register">Create an account</Link>
-                </p>
-            </div>
-        </div>
+                </>
+            }
+        >
+            {error && <div className="banner banner-error">{error}</div>}
+
+            <form onSubmit={handleSubmit} className="stack">
+                <label className="field">
+                    <span>Email</span>
+                    <input
+                        type="email"
+                        autoComplete="email"
+                        required
+                        value={form.email}
+                        onChange={update('email')}
+                        placeholder="you@example.com"
+                    />
+                </label>
+
+                <label className="field">
+                    <span>Password</span>
+                    <input
+                        type="password"
+                        autoComplete="current-password"
+                        required
+                        value={form.password}
+                        onChange={update('password')}
+                        placeholder="••••••••"
+                    />
+                </label>
+
+                <button type="submit" className="btn btn-primary btn-block" disabled={submitting}>
+                    {submitting ? 'Signing in…' : 'Sign in'}
+                </button>
+            </form>
+        </AuthShell>
     );
 }

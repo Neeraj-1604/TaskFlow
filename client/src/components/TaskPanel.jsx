@@ -1,6 +1,21 @@
 import { useEffect, useState } from 'react';
 import { api } from '../lib/api.js';
-import { TASK_PRIORITIES, TASK_STATUSES, formatDateTime, initials } from '../lib/ui.js';
+import { useToast } from '../lib/ToastContext.jsx';
+import {
+    TASK_PRIORITIES,
+    TASK_STATUSES,
+    formatDateTime,
+    initials,
+    statusLabel,
+} from '../lib/ui.js';
+import {
+    CalendarIcon,
+    CheckIcon,
+    MessageIcon,
+    PaperclipIcon,
+    TrashIcon,
+    XIcon,
+} from './Icons.jsx';
 
 const toDateInput = (value) => (value ? new Date(value).toISOString().slice(0, 10) : '');
 const toIsoDate = (value) => (value ? new Date(`${value}T12:00:00`).toISOString() : null);
@@ -15,6 +30,7 @@ export default function TaskPanel({
     onTaskChanged,
     onTaskDeleted,
 }) {
+    const toast = useToast();
     const [task, setTask] = useState(null);
     const [comments, setComments] = useState([]);
     const [attachments, setAttachments] = useState([]);
@@ -52,6 +68,20 @@ export default function TaskPanel({
         };
     }, [base]);
 
+    // Esc closes the drawer; the page behind it does not scroll.
+    useEffect(() => {
+        const onKeyDown = (event) => {
+            if (event.key === 'Escape') onClose();
+        };
+        window.addEventListener('keydown', onKeyDown);
+        const previousOverflow = document.body.style.overflow;
+        document.body.style.overflow = 'hidden';
+        return () => {
+            window.removeEventListener('keydown', onKeyDown);
+            document.body.style.overflow = previousOverflow;
+        };
+    }, [onClose]);
+
     const patchTask = async (payload) => {
         setError('');
         try {
@@ -83,6 +113,7 @@ export default function TaskPanel({
             const json = await api.post(`${base}/comments`, { content: commentText.trim() });
             setComments((current) => [...current, json.data]);
             setCommentText('');
+            toast('Comment added');
         } catch (err) {
             setError(err.message);
         } finally {
@@ -95,6 +126,7 @@ export default function TaskPanel({
         try {
             await api.delete(`${base}/comments/${commentId}`);
             setComments((current) => current.filter((comment) => comment.id !== commentId));
+            toast('Comment deleted', 'info');
         } catch (err) {
             setError(err.message);
         }
@@ -110,6 +142,7 @@ export default function TaskPanel({
         try {
             const json = await api.upload(`${base}/attachments`, formData);
             setAttachments((current) => [json.data, ...current]);
+            toast('File uploaded');
         } catch (err) {
             setError(err.message);
         } finally {
@@ -123,43 +156,75 @@ export default function TaskPanel({
         try {
             await api.delete(`${base}/attachments/${attachmentId}`);
             setAttachments((current) => current.filter((item) => item.id !== attachmentId));
+            toast('Attachment removed', 'info');
         } catch (err) {
             setError(err.message);
         }
     };
 
-    const canDeleteTask =
-        canModerate || (task && task.creatorId === currentUser.id);
+    const canDeleteTask = canModerate || (task && task.creatorId === currentUser.id);
 
     return (
         <div className="drawer-overlay" onClick={onClose}>
-            <aside className="drawer" onClick={(event) => event.stopPropagation()}>
+            <aside
+                className="drawer"
+                onClick={(event) => event.stopPropagation()}
+                role="dialog"
+                aria-modal="true"
+                aria-label="Task details"
+            >
                 <div className="drawer-head">
-                    <div>
+                    <div className="drawer-head-text">
                         <span className="eyebrow">Task</span>
                         <h2>{task?.title || 'Loading…'}</h2>
+                        {task && (
+                            <div className="drawer-tags">
+                                <span className={`pill pill-${task.priority}`}>
+                                    {statusLabel(task.priority)} priority
+                                </span>
+                                <span className={`pill pill-status pill-status-${task.status}`}>
+                                    {statusLabel(task.status)}
+                                </span>
+                            </div>
+                        )}
                     </div>
-                    <button type="button" className="btn btn-ghost btn-sm" onClick={onClose}>
-                        Close
+                    <button
+                        type="button"
+                        className="icon-btn"
+                        onClick={onClose}
+                        aria-label="Close task details"
+                        title="Close (Esc)"
+                    >
+                        <XIcon size={18} />
                     </button>
                 </div>
 
                 {error && <div className="banner banner-error">{error}</div>}
 
                 {loading ? (
-                    <div className="empty-state">
-                        <span className="spinner" />
-                        <p>Loading task…</p>
+                    <div className="drawer-body" aria-hidden="true">
+                        <div className="skeleton skeleton-line w-90" />
+                        <div className="skeleton skeleton-line w-70" />
+                        <div className="drawer-grid">
+                            <div className="skeleton skeleton-field" />
+                            <div className="skeleton skeleton-field" />
+                            <div className="skeleton skeleton-field" />
+                            <div className="skeleton skeleton-field" />
+                        </div>
+                        <p className="sr-only">Loading task…</p>
                     </div>
                 ) : task ? (
                     <div className="drawer-body">
-                        {task.description && <p className="task-description">{task.description}</p>}
+                        {task.description && (
+                            <p className="task-description">{task.description}</p>
+                        )}
 
                         <div className="drawer-grid">
                             <label className="field">
                                 <span>Status</span>
                                 <select
                                     value={task.status}
+                                    data-status={task.status}
                                     onChange={(event) => patchTask({ status: event.target.value })}
                                 >
                                     {TASK_STATUSES.map((option) => (
@@ -214,11 +279,16 @@ export default function TaskPanel({
                         </div>
 
                         <p className="meta">
-                            Created by {task.creatorName || 'unknown'} · {formatDateTime(task.createdAt)}
+                            Created by {task.creatorName || 'unknown'} ·{' '}
+                            {formatDateTime(task.createdAt)}
                         </p>
 
-                        <section>
-                            <h3>Comments ({comments.length})</h3>
+                        <section className="drawer-section">
+                            <h3 className="section-title">
+                                <MessageIcon size={16} />
+                                Comments
+                                <span className="count-pill">{comments.length}</span>
+                            </h3>
                             <form className="comment-form" onSubmit={addComment}>
                                 <textarea
                                     rows={2}
@@ -273,10 +343,16 @@ export default function TaskPanel({
                             )}
                         </section>
 
-                        <section>
-                            <h3>Attachments ({attachments.length})</h3>
-                            <label className="btn btn-ghost btn-sm file-btn">
-                                {busy ? 'Uploading…' : 'Upload file'}
+                        <section className="drawer-section">
+                            <h3 className="section-title">
+                                <PaperclipIcon size={16} />
+                                Attachments
+                                <span className="count-pill">{attachments.length}</span>
+                            </h3>
+                            <label className="file-drop">
+                                <PaperclipIcon size={18} />
+                                <span>{busy ? 'Uploading…' : 'Upload a file'}</span>
+                                <span className="hint">Images, PDF or text · max 5 MB</span>
                                 <input
                                     type="file"
                                     hidden
@@ -285,7 +361,6 @@ export default function TaskPanel({
                                     accept="image/*,application/pdf,text/plain"
                                 />
                             </label>
-                            <p className="hint">Images, PDF or text, up to 5 MB.</p>
 
                             {attachments.length === 0 ? (
                                 <p className="muted">Nothing attached yet.</p>
@@ -293,9 +368,13 @@ export default function TaskPanel({
                                 <ul className="attachment-list">
                                     {attachments.map((attachment) => {
                                         const canDelete =
-                                            canModerate || attachment.uploaderId === currentUser.id;
+                                            canModerate ||
+                                            attachment.uploaderId === currentUser.id;
                                         return (
                                             <li key={attachment.id} className="attachment">
+                                                <span className="attachment-icon">
+                                                    <PaperclipIcon size={14} />
+                                                </span>
                                                 <a
                                                     href={attachment.fileUrl}
                                                     target="_blank"
@@ -309,10 +388,14 @@ export default function TaskPanel({
                                                 {canDelete && (
                                                     <button
                                                         type="button"
-                                                        className="link-btn"
-                                                        onClick={() => deleteAttachment(attachment.id)}
+                                                        className="icon-btn icon-btn-sm"
+                                                        onClick={() =>
+                                                            deleteAttachment(attachment.id)
+                                                        }
+                                                        title="Delete attachment"
+                                                        aria-label={`Delete ${attachment.fileName}`}
                                                     >
-                                                        Delete
+                                                        <TrashIcon size={14} />
                                                     </button>
                                                 )}
                                             </li>
@@ -322,6 +405,21 @@ export default function TaskPanel({
                             )}
                         </section>
 
+                        <div className="drawer-meta">
+                            {task.dueDate && (
+                                <span className="due-chip">
+                                    <CalendarIcon size={13} />
+                                    Due {formatDateTime(task.dueDate)}
+                                </span>
+                            )}
+                            {task.status === 'done' && (
+                                <span className="pill pill-status pill-status-done">
+                                    <CheckIcon size={12} />
+                                    Completed
+                                </span>
+                            )}
+                        </div>
+
                         {canDeleteTask && (
                             <div className="drawer-danger">
                                 <button
@@ -329,6 +427,7 @@ export default function TaskPanel({
                                     className="btn btn-danger btn-sm"
                                     onClick={handleDeleteTask}
                                 >
+                                    <TrashIcon size={15} />
                                     Delete task
                                 </button>
                             </div>

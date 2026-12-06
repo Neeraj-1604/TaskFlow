@@ -1,28 +1,47 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import TaskPanel from '../components/TaskPanel.jsx';
 import { api } from '../lib/api.js';
 import { useAuth } from '../lib/AuthContext.jsx';
+import { useToast } from '../lib/ToastContext.jsx';
 import {
     TASK_PRIORITIES,
     TASK_STATUSES,
     formatDate,
+    hueFromString,
     initials,
     statusLabel,
 } from '../lib/ui.js';
+import {
+    ArrowRightIcon,
+    CalendarIcon,
+    InboxIcon,
+    PlusIcon,
+    SearchIcon,
+    TrashIcon,
+    UsersIcon,
+} from '../components/Icons.jsx';
 
 const EMPTY_TASK = { title: '', description: '', priority: 'medium', assigneeId: '', dueDate: '' };
 const EMPTY_MEMBER = { email: '', role: 'member' };
 
+const isOverdue = (task) =>
+    Boolean(task.dueDate) &&
+    task.status !== 'done' &&
+    new Date(task.dueDate).getTime() < Date.now();
+
 export default function ProjectDetail() {
     const { projectId } = useParams();
     const { user } = useAuth();
+    const toast = useToast();
     const navigate = useNavigate();
+    const searchRef = useRef(null);
 
     const [project, setProject] = useState(null);
     const [members, setMembers] = useState([]);
     const [tasks, setTasks] = useState([]);
     const [pagination, setPagination] = useState(null);
+    const [stats, setStats] = useState(null);
 
     const [filters, setFilters] = useState({ status: '', priority: '', search: '' });
     const [searchDraft, setSearchDraft] = useState('');
@@ -108,6 +127,46 @@ export default function ProjectDetail() {
         };
     }, [projectId, filters, page, reloadKey]);
 
+    // Per-status counts for the progress strip (the list itself is paginated).
+    useEffect(() => {
+        let cancelled = false;
+        Promise.all(
+            TASK_STATUSES.map((status) =>
+                api
+                    .get(`/projects/${projectId}/tasks?status=${status.value}&limit=1`)
+                    .then((json) => json.data.pagination.totalItems)
+            )
+        )
+            .then((counts) => {
+                if (cancelled) return;
+                const next = {};
+                TASK_STATUSES.forEach((status, index) => {
+                    next[status.value] = counts[index];
+                });
+                next.total = counts.reduce((sum, count) => sum + count, 0);
+                setStats(next);
+            })
+            .catch(() => {
+                // The strip is decorative; the task list already reports errors.
+            });
+        return () => {
+            cancelled = true;
+        };
+    }, [projectId, reloadKey]);
+
+    // ⌘K / Ctrl+K focuses search, like most modern task tools.
+    useEffect(() => {
+        const onKeyDown = (event) => {
+            if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+                event.preventDefault();
+                searchRef.current?.focus();
+                searchRef.current?.select();
+            }
+        };
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+    }, []);
+
     const applySearch = (event) => {
         event.preventDefault();
         setPage(1);
@@ -124,7 +183,7 @@ export default function ProjectDetail() {
         setError('');
         setCreatingTask(true);
         try {
-            await api.post(`/projects/${projectId}/tasks`, {
+            const json = await api.post(`/projects/${projectId}/tasks`, {
                 title: taskForm.title,
                 priority: taskForm.priority,
                 ...(taskForm.description ? { description: taskForm.description } : {}),
@@ -137,6 +196,7 @@ export default function ProjectDetail() {
             setShowTaskForm(false);
             setPage(1);
             setReloadKey((key) => key + 1);
+            toast(`“${json.data.title}” added to the board`);
         } catch (err) {
             setError(err.message);
         } finally {
@@ -151,6 +211,15 @@ export default function ProjectDetail() {
             setTasks((current) =>
                 current.map((item) => (item.id === task.id ? { ...item, ...json.data } : item))
             );
+            setStats((current) => {
+                if (!current) return current;
+                return {
+                    ...current,
+                    [task.status]: Math.max(0, (current[task.status] || 0) - 1),
+                    [status]: (current[status] || 0) + 1,
+                };
+            });
+            toast(`Moved to ${statusLabel(status)}`, 'info');
         } catch (err) {
             setError(err.message);
         }
@@ -167,6 +236,7 @@ export default function ProjectDetail() {
             });
             setProject((current) => ({ ...current, ...json.data }));
             setShowProjectEdit(false);
+            toast('Project updated');
         } catch (err) {
             setError(err.message);
         } finally {
@@ -179,6 +249,7 @@ export default function ProjectDetail() {
         setError('');
         try {
             await api.delete(`/projects/${projectId}`);
+            toast(`“${project.name}” deleted`, 'error');
             navigate('/', { replace: true });
         } catch (err) {
             setError(err.message);
@@ -191,9 +262,11 @@ export default function ProjectDetail() {
         setSavingMember(true);
         try {
             await api.post(`/projects/${projectId}/members`, memberForm);
+            const invited = memberForm.email;
             setMemberForm(EMPTY_MEMBER);
             setShowMemberForm(false);
             await loadMembers();
+            toast(`${invited} added to the project`);
         } catch (err) {
             setError(err.message);
         } finally {
@@ -206,6 +279,7 @@ export default function ProjectDetail() {
         try {
             await api.patch(`/projects/${projectId}/members/${memberId}`, { role: newRole });
             await loadMembers();
+            toast(`Role changed to ${newRole}`);
         } catch (err) {
             setError(err.message);
         }
@@ -220,6 +294,7 @@ export default function ProjectDetail() {
                 return;
             }
             await loadMembers();
+            toast('Member removed');
         } catch (err) {
             setError(err.message);
         }
@@ -235,13 +310,22 @@ export default function ProjectDetail() {
         setActiveTaskId(null);
         setTasks((current) => current.filter((task) => task.id !== taskId));
         setReloadKey((key) => key + 1);
+        toast('Task deleted', 'error');
     };
 
     if (loading) {
         return (
-            <div className="empty-state">
-                <span className="spinner" />
-                <p>Loading project…</p>
+            <div className="detail-skeleton" aria-hidden="true">
+                <div className="skeleton skeleton-line w-30" />
+                <div className="card project-hero">
+                    <div className="skeleton skeleton-icon" />
+                    <div className="skeleton skeleton-line w-50" />
+                    <div className="skeleton skeleton-line w-70" />
+                </div>
+                <div className="skeleton skeleton-row" />
+                <div className="skeleton skeleton-row" />
+                <div className="skeleton skeleton-row" />
+                <p className="sr-only">Loading project…</p>
             </div>
         );
     }
@@ -249,6 +333,9 @@ export default function ProjectDetail() {
     if (!project) {
         return (
             <div className="empty-state">
+                <span className="empty-icon">
+                    <InboxIcon size={26} />
+                </span>
                 <h2>Project unavailable</h2>
                 <p>{error || 'You may not have access to this project.'}</p>
                 <Link to="/" className="btn btn-primary">
@@ -258,37 +345,78 @@ export default function ProjectDetail() {
         );
     }
 
+    const total = stats?.total || 0;
+    const completion = total ? Math.round(((stats?.done || 0) / total) * 100) : 0;
+
     return (
         <>
             <Link to="/" className="back-link">
                 ← All projects
             </Link>
 
-            <div className="page-head">
-                <div>
-                    <div className="title-row">
-                        <h1>{project.name}</h1>
-                        <span className={`badge badge-${role}`}>{role}</span>
+            <section
+                className="card project-hero"
+                style={{ '--hue': hueFromString(project.id || project.name) }}
+            >
+                <div className="project-hero-main">
+                    <span className="project-icon project-icon-lg">{initials(project.name)}</span>
+                    <div className="project-hero-text">
+                        <div className="title-row">
+                            <h1>{project.name}</h1>
+                            <span className={`badge badge-${role}`}>{role}</span>
+                        </div>
+                        <p className="muted">{project.description || 'No description'}</p>
                     </div>
-                    <p className="muted">{project.description || 'No description'}</p>
-                </div>
-                {canManage && (
-                    <div className="head-actions">
-                        <button
-                            type="button"
-                            className="btn btn-ghost"
-                            onClick={() => setShowProjectEdit((open) => !open)}
-                        >
-                            {showProjectEdit ? 'Cancel' : 'Edit'}
-                        </button>
-                        {role === 'owner' && (
-                            <button type="button" className="btn btn-danger" onClick={deleteProject}>
-                                Delete
+                    {canManage && (
+                        <div className="head-actions">
+                            <button
+                                type="button"
+                                className="btn btn-ghost"
+                                onClick={() => setShowProjectEdit((open) => !open)}
+                            >
+                                {showProjectEdit ? 'Cancel' : 'Edit'}
                             </button>
-                        )}
+                            {role === 'owner' && (
+                                <button
+                                    type="button"
+                                    className="btn btn-danger"
+                                    onClick={deleteProject}
+                                >
+                                    <TrashIcon size={16} />
+                                    Delete
+                                </button>
+                            )}
+                        </div>
+                    )}
+                </div>
+
+                <div className="stat-strip">
+                    {TASK_STATUSES.map((status) => (
+                        <div key={status.value} className="stat">
+                            <span className="stat-label">{status.label}</span>
+                            <strong>{stats ? (stats[status.value] ?? 0) : '—'}</strong>
+                        </div>
+                    ))}
+                    <div className="progress-block">
+                        <div className="progress-head">
+                            <span>Progress</span>
+                            <strong>{stats ? `${completion}%` : '—'}</strong>
+                        </div>
+                        <div
+                            className="progress"
+                            role="progressbar"
+                            aria-valuemin={0}
+                            aria-valuemax={100}
+                            aria-valuenow={completion}
+                        >
+                            <span style={{ width: `${completion}%` }} />
+                        </div>
+                        <span className="meta">
+                            {stats ? `${stats.done} of ${stats.total} tasks done` : 'Counting tasks…'}
+                        </span>
                     </div>
-                )}
-            </div>
+                </div>
+            </section>
 
             {error && <div className="banner banner-error">{error}</div>}
 
@@ -315,7 +443,10 @@ export default function ProjectDetail() {
                                 maxLength={1000}
                                 value={projectForm.description}
                                 onChange={(event) =>
-                                    setProjectForm({ ...projectForm, description: event.target.value })
+                                    setProjectForm({
+                                        ...projectForm,
+                                        description: event.target.value,
+                                    })
                                 }
                             />
                         </label>
@@ -329,18 +460,28 @@ export default function ProjectDetail() {
             <div className="project-layout">
                 <section className="tasks-section">
                     <div className="section-head">
-                        <h2>Tasks</h2>
+                        <div>
+                            <h2>Tasks</h2>
+                            <p className="meta">
+                                {pagination
+                                    ? `${pagination.totalItems} task${
+                                          pagination.totalItems === 1 ? '' : 's'
+                                      } matching`
+                                    : 'Loading…'}
+                            </p>
+                        </div>
                         <button
                             type="button"
                             className="btn btn-primary btn-sm"
                             onClick={() => setShowTaskForm((open) => !open)}
                         >
+                            <PlusIcon size={16} />
                             {showTaskForm ? 'Cancel' : 'New task'}
                         </button>
                     </div>
 
                     {showTaskForm && (
-                        <form className="card form-card" onSubmit={createTask}>
+                        <form className="card form-card form-card-accent" onSubmit={createTask}>
                             <label className="field">
                                 <span>Title</span>
                                 <input
@@ -372,7 +513,10 @@ export default function ProjectDetail() {
                                     <select
                                         value={taskForm.priority}
                                         onChange={(event) =>
-                                            setTaskForm({ ...taskForm, priority: event.target.value })
+                                            setTaskForm({
+                                                ...taskForm,
+                                                priority: event.target.value,
+                                            })
                                         }
                                     >
                                         {TASK_PRIORITIES.map((option) => (
@@ -387,7 +531,10 @@ export default function ProjectDetail() {
                                     <select
                                         value={taskForm.assigneeId}
                                         onChange={(event) =>
-                                            setTaskForm({ ...taskForm, assigneeId: event.target.value })
+                                            setTaskForm({
+                                                ...taskForm,
+                                                assigneeId: event.target.value,
+                                            })
                                         }
                                     >
                                         <option value="">Unassigned</option>
@@ -404,24 +551,36 @@ export default function ProjectDetail() {
                                         type="date"
                                         value={taskForm.dueDate}
                                         onChange={(event) =>
-                                            setTaskForm({ ...taskForm, dueDate: event.target.value })
+                                            setTaskForm({
+                                                ...taskForm,
+                                                dueDate: event.target.value,
+                                            })
                                         }
                                     />
                                 </label>
                             </div>
-                            <button type="submit" className="btn btn-primary" disabled={creatingTask}>
+                            <button
+                                type="submit"
+                                className="btn btn-primary"
+                                disabled={creatingTask}
+                            >
                                 {creatingTask ? 'Creating…' : 'Create task'}
                             </button>
                         </form>
                     )}
 
                     <form className="toolbar" onSubmit={applySearch}>
-                        <input
-                            type="search"
-                            placeholder="Search title or description…"
-                            value={searchDraft}
-                            onChange={(event) => setSearchDraft(event.target.value)}
-                        />
+                        <div className="search-wrap">
+                            <SearchIcon size={16} className="search-icon" />
+                            <input
+                                ref={searchRef}
+                                type="search"
+                                placeholder="Search title or description…"
+                                value={searchDraft}
+                                onChange={(event) => setSearchDraft(event.target.value)}
+                            />
+                            <kbd className="search-kbd">⌘K</kbd>
+                        </div>
                         <select value={filters.status} onChange={changeFilter('status')}>
                             <option value="">All statuses</option>
                             {TASK_STATUSES.map((option) => (
@@ -444,18 +603,27 @@ export default function ProjectDetail() {
                     </form>
 
                     {loadingTasks ? (
-                        <div className="empty-state">
-                            <span className="spinner" />
-                            <p>Loading tasks…</p>
+                        <div className="task-list" aria-hidden="true">
+                            {[0, 1, 2, 3].map((item) => (
+                                <div key={item} className="skeleton skeleton-task" />
+                            ))}
+                            <p className="sr-only">Loading tasks…</p>
                         </div>
                     ) : tasks.length === 0 ? (
                         <div className="empty-state compact">
-                            <p>No tasks match these filters.</p>
+                            <span className="empty-icon">
+                                <InboxIcon size={22} />
+                            </span>
+                            <p>No tasks match these filters yet.</p>
                         </div>
                     ) : (
                         <ul className="task-list">
                             {tasks.map((task) => (
-                                <li key={task.id} className="task-row">
+                                <li
+                                    key={task.id}
+                                    className="task-row"
+                                    data-status={task.status}
+                                >
                                     <button
                                         type="button"
                                         className="task-main"
@@ -464,24 +632,44 @@ export default function ProjectDetail() {
                                         <span className={`priority-dot priority-${task.priority}`} />
                                         <span className="task-text">
                                             <strong>{task.title}</strong>
-                                            <span className="meta">
+                                            <span className="meta task-desc">
                                                 {task.description || 'No description'}
                                             </span>
                                         </span>
                                         <span className="task-side">
-                                            <span className="meta">
-                                                {task.assigneeName || 'Unassigned'}
+                                            <span className="assignee">
+                                                {task.assigneeName ? (
+                                                    <span className="avatar avatar-xs">
+                                                        {initials(task.assigneeName)}
+                                                    </span>
+                                                ) : null}
+                                                <span className="meta">
+                                                    {task.assigneeName || 'Unassigned'}
+                                                </span>
                                             </span>
-                                            <span className="meta">
-                                                {task.dueDate ? `Due ${formatDate(task.dueDate)}` : 'No due date'}
-                                            </span>
+                                            {task.dueDate ? (
+                                                <span
+                                                    className={`due-chip${
+                                                        isOverdue(task) ? ' overdue' : ''
+                                                    }`}
+                                                >
+                                                    <CalendarIcon size={12} />
+                                                    {formatDate(task.dueDate)}
+                                                </span>
+                                            ) : (
+                                                <span className="meta">No due date</span>
+                                            )}
                                         </span>
                                     </button>
                                     <select
                                         className="status-select"
+                                        data-status={task.status}
                                         value={task.status}
                                         title={statusLabel(task.status)}
-                                        onChange={(event) => quickStatusChange(task, event.target.value)}
+                                        aria-label={`Status for ${task.title}`}
+                                        onChange={(event) =>
+                                            quickStatusChange(task, event.target.value)
+                                        }
                                     >
                                         {TASK_STATUSES.map((option) => (
                                             <option key={option.value} value={option.value}>
@@ -502,11 +690,10 @@ export default function ProjectDetail() {
                                 disabled={!pagination.hasPrevPage}
                                 onClick={() => setPage((current) => Math.max(1, current - 1))}
                             >
-                                Previous
+                                ← Previous
                             </button>
                             <span className="meta">
-                                Page {pagination.page} of {pagination.totalPages} ·{' '}
-                                {pagination.totalItems} task{pagination.totalItems === 1 ? '' : 's'}
+                                Page {pagination.page} of {pagination.totalPages}
                             </span>
                             <button
                                 type="button"
@@ -514,15 +701,21 @@ export default function ProjectDetail() {
                                 disabled={!pagination.hasNextPage}
                                 onClick={() => setPage((current) => current + 1)}
                             >
-                                Next
+                                Next <ArrowRightIcon size={14} />
                             </button>
                         </div>
                     )}
                 </section>
 
-                <aside className="members-section card">
+                <aside className="card members-section">
                     <div className="section-head">
-                        <h2>Members</h2>
+                        <div className="section-head-title">
+                            <span className="section-icon">
+                                <UsersIcon size={16} />
+                            </span>
+                            <h2>Members</h2>
+                            <span className="count-pill">{members.length}</span>
+                        </div>
                         {canManage && (
                             <button
                                 type="button"
@@ -560,7 +753,11 @@ export default function ProjectDetail() {
                                     {role === 'owner' && <option value="admin">Admin</option>}
                                 </select>
                             </label>
-                            <button type="submit" className="btn btn-primary btn-sm" disabled={savingMember}>
+                            <button
+                                type="submit"
+                                className="btn btn-primary btn-sm"
+                                disabled={savingMember}
+                            >
                                 {savingMember ? 'Adding…' : 'Add member'}
                             </button>
                         </form>
@@ -591,12 +788,15 @@ export default function ProjectDetail() {
                                             onChange={(event) =>
                                                 changeMemberRole(member.id, event.target.value)
                                             }
+                                            aria-label={`Role for ${member.name}`}
                                         >
                                             <option value="member">member</option>
                                             <option value="admin">admin</option>
                                         </select>
                                     ) : (
-                                        <span className={`badge badge-${member.role}`}>{member.role}</span>
+                                        <span className={`badge badge-${member.role}`}>
+                                            {member.role}
+                                        </span>
                                     )}
                                     {canRemove && (
                                         <button

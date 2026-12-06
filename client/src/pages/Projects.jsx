@@ -1,9 +1,14 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../lib/api.js';
-import { formatDate } from '../lib/ui.js';
+import { useToast } from '../lib/ToastContext.jsx';
+import { formatDate, hueFromString, initials } from '../lib/ui.js';
+import { useAuth } from '../lib/AuthContext.jsx';
+import { ArrowRightIcon, FolderIcon, PlusIcon, SparklesIcon } from '../components/Icons.jsx';
 
 export default function Projects() {
+    const { user } = useAuth();
+    const toast = useToast();
     const [projects, setProjects] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
@@ -40,6 +45,7 @@ export default function Projects() {
             setProjects((current) => [{ ...json.data, role: 'owner' }, ...current]);
             setForm({ name: '', description: '' });
             setShowForm(false);
+            toast(`“${json.data.name}” created`);
         } catch (err) {
             setError(err.message);
         } finally {
@@ -51,14 +57,24 @@ export default function Projects() {
         <>
             <div className="page-head">
                 <div>
-                    <h1>Projects</h1>
-                    <p className="muted">Everything you are a member of.</p>
+                    <span className="eyebrow">Workspace</span>
+                    <h1>
+                        Projects
+                        {!loading && projects.length > 0 && (
+                            <span className="count-pill">{projects.length}</span>
+                        )}
+                    </h1>
+                    <p className="muted">
+                        Hi {user?.name?.split(' ')[0] || 'there'} — here is everything you&apos;re
+                        part of.
+                    </p>
                 </div>
                 <button
                     type="button"
                     className="btn btn-primary"
                     onClick={() => setShowForm((open) => !open)}
                 >
+                    <PlusIcon size={17} />
                     {showForm ? 'Cancel' : 'New project'}
                 </button>
             </div>
@@ -66,7 +82,16 @@ export default function Projects() {
             {error && <div className="banner banner-error">{error}</div>}
 
             {showForm && (
-                <form className="card form-card" onSubmit={handleCreate}>
+                <form className="card form-card form-card-accent" onSubmit={handleCreate}>
+                    <div className="form-card-head">
+                        <span className="form-icon">
+                            <SparklesIcon size={17} />
+                        </span>
+                        <div>
+                            <h2>New project</h2>
+                            <p className="meta">Give it a name — you can refine the rest later.</p>
+                        </div>
+                    </div>
                     <div className="grid-2">
                         <label className="field">
                             <span>Name</span>
@@ -87,7 +112,9 @@ export default function Projects() {
                                 type="text"
                                 maxLength={1000}
                                 value={form.description}
-                                onChange={(event) => setForm({ ...form, description: event.target.value })}
+                                onChange={(event) =>
+                                    setForm({ ...form, description: event.target.value })
+                                }
                                 placeholder="What is this project about?"
                             />
                         </label>
@@ -99,16 +126,31 @@ export default function Projects() {
             )}
 
             {loading ? (
-                <div className="empty-state">
-                    <span className="spinner" />
-                    <p>Loading projects…</p>
+                <div className="project-grid" aria-hidden="true">
+                    {[0, 1, 2].map((item) => (
+                        <div key={item} className="card project-card skeleton-card">
+                            <span className="skeleton skeleton-icon" />
+                            <span className="skeleton skeleton-line w-60" />
+                            <span className="skeleton skeleton-line w-90" />
+                            <span className="skeleton skeleton-line w-40" />
+                        </div>
+                    ))}
+                    <p className="sr-only">Loading projects…</p>
                 </div>
             ) : projects.length === 0 ? (
                 <div className="empty-state">
+                    <span className="empty-icon">
+                        <FolderIcon size={26} />
+                    </span>
                     <h2>No projects yet</h2>
                     <p>Create your first project to start adding tasks and teammates.</p>
                     {!showForm && (
-                        <button type="button" className="btn btn-primary" onClick={() => setShowForm(true)}>
+                        <button
+                            type="button"
+                            className="btn btn-primary"
+                            onClick={() => setShowForm(true)}
+                        >
+                            <PlusIcon size={17} />
                             New project
                         </button>
                     )}
@@ -116,15 +158,27 @@ export default function Projects() {
             ) : (
                 <div className="project-grid">
                     {projects.map((project) => (
-                        <Link key={project.id} to={`/projects/${project.id}`} className="card project-card">
-                            <div className="project-card-head">
-                                <h2>{project.name}</h2>
+                        <Link
+                            key={project.id}
+                            to={`/projects/${project.id}`}
+                            className="card project-card"
+                            style={{ '--hue': hueFromString(project.id || project.name) }}
+                        >
+                            <div className="project-card-top">
+                                <span className="project-icon">{initials(project.name)}</span>
                                 <span className={`badge badge-${project.role}`}>{project.role}</span>
                             </div>
-                            <p className="muted">
-                                {project.description || 'No description'}
+                            <h2>{project.name}</h2>
+                            <p className="muted project-card-desc">
+                                {project.description || 'No description yet'}
                             </p>
-                            <span className="meta">Created {formatDate(project.created_at)}</span>
+                            <div className="project-card-foot">
+                                <span className="meta">Created {formatDate(project.created_at)}</span>
+                                <span className="card-arrow">
+                                    Open
+                                    <ArrowRightIcon size={15} />
+                                </span>
+                            </div>
                         </Link>
                     ))}
                 </div>

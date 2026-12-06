@@ -1,6 +1,8 @@
-import { Link, Outlet, useNavigate } from 'react-router-dom';
+import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useAuth } from '../lib/AuthContext.jsx';
 import { initials } from '../lib/ui.js';
+import ThemeToggle from './ThemeToggle.jsx';
+import { FolderIcon, LogOutIcon } from './Icons.jsx';
 
 export default function Layout() {
     const { user, logout } = useAuth();
@@ -14,19 +16,36 @@ export default function Layout() {
     return (
         <div className="app">
             <header className="topbar">
-                <Link to="/" className="brand">
-                    <span className="brand-mark">TF</span>
-                    TaskFlow
-                </Link>
+                <div className="topbar-inner">
+                    <Link to="/" className="brand">
+                        <span className="brand-mark">TF</span>
+                        <span>TaskFlow</span>
+                    </Link>
 
-                <div className="topbar-right">
-                    <div className="user-chip" title={user?.email}>
-                        <span className="avatar">{initials(user?.name)}</span>
-                        <span className="user-name">{user?.name}</span>
+                    <nav className="topnav" aria-label="Main">
+                        <NavLink to="/" end className="topnav-link">
+                            <FolderIcon size={16} />
+                            Projects
+                        </NavLink>
+                    </nav>
+
+                    <div className="topbar-right">
+                        <ThemeToggle />
+                        <span className="topbar-divider" aria-hidden="true" />
+                        <div className="user-chip" title={user?.email}>
+                            <span className="avatar">{initials(user?.name)}</span>
+                            <span className="user-name">{user?.name}</span>
+                        </div>
+                        <button
+                            type="button"
+                            className="icon-btn"
+                            onClick={handleLogout}
+                            title="Log out"
+                            aria-label="Log out"
+                        >
+                            <LogOutIcon size={17} />
+                        </button>
                     </div>
-                    <button type="button" className="btn btn-ghost" onClick={handleLogout}>
-                        Log out
-                    </button>
                 </div>
             </header>
 
