@@ -36,13 +36,16 @@
     --red: #dc2626;
     --red-soft: rgba(239, 68, 68, 0.1);
 
-    --glow-a: rgba(99, 102, 241, 0.18);
-    --glow-b: rgba(56, 189, 248, 0.14);
-    --grid-dot: rgba(15, 23, 42, 0.045);
+    --glow-a: rgba(99, 102, 241, 0.22);
+    --glow-b: rgba(56, 189, 248, 0.16);
+    --grid-dot: rgba(15, 23, 42, 0.055);
+    --glass: rgba(255, 255, 255, 0.72);
+    --glass-strong: rgba(255, 255, 255, 0.9);
+    --focus-ring: rgba(99, 102, 241, 0.22);
 
-    --shadow-sm: 0 1px 2px rgba(16, 24, 40, 0.04);
-    --shadow: 0 1px 2px rgba(16, 24, 40, 0.04), 0 16px 32px -24px rgba(16, 24, 40, 0.4);
-    --shadow-lg: 0 2px 6px rgba(16, 24, 40, 0.05), 0 28px 60px -30px rgba(16, 24, 40, 0.45);
+    --shadow-sm: 0 1px 2px rgba(16, 24, 40, 0.04), 0 5px 15px -12px rgba(79, 70, 229, 0.35);
+    --shadow: 0 1px 2px rgba(16, 24, 40, 0.04), 0 18px 38px -24px rgba(16, 24, 40, 0.46);
+    --shadow-lg: 0 2px 8px rgba(16, 24, 40, 0.06), 0 32px 68px -30px rgba(16, 24, 40, 0.5);
 
     --radius-sm: 8px;
     --radius: 12px;
@@ -83,13 +86,16 @@
     --red: #fca5a5;
     --red-soft: rgba(248, 113, 113, 0.14);
 
-    --glow-a: rgba(99, 102, 241, 0.3);
-    --glow-b: rgba(168, 85, 247, 0.22);
-    --grid-dot: rgba(255, 255, 255, 0.05);
+    --glow-a: rgba(99, 102, 241, 0.34);
+    --glow-b: rgba(168, 85, 247, 0.25);
+    --grid-dot: rgba(255, 255, 255, 0.06);
+    --glass: rgba(16, 18, 26, 0.76);
+    --glass-strong: rgba(16, 18, 26, 0.92);
+    --focus-ring: rgba(139, 147, 255, 0.24);
 
-    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
-    --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 18px 40px -26px rgba(0, 0, 0, 0.9);
-    --shadow-lg: 0 2px 8px rgba(0, 0, 0, 0.45), 0 32px 70px -32px rgba(0, 0, 0, 1);
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.42), 0 8px 20px -14px rgba(99, 102, 241, 0.4);
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.44), 0 20px 44px -26px rgba(0, 0, 0, 0.95);
+    --shadow-lg: 0 3px 10px rgba(0, 0, 0, 0.5), 0 34px 76px -32px rgba(0, 0, 0, 1);
 }
 
 /* ---------- base ---------- */
@@ -118,12 +124,13 @@ body {
 body::before {
     content: '';
     position: fixed;
-    inset: 0;
+    inset: -12%;
     z-index: -2;
     pointer-events: none;
     background:
         radial-gradient(900px 520px at 8% -12%, var(--glow-a), transparent 62%),
         radial-gradient(760px 480px at 102% 108%, var(--glow-b), transparent 60%);
+    animation: ambient-drift 18s ease-in-out infinite alternate;
 }
 
 body::after {
@@ -227,8 +234,9 @@ label:focus-visible {
     position: sticky;
     top: 0;
     z-index: 30;
-    border-bottom: 1px solid var(--border);
-    background: var(--surface);
+    border-bottom: 1px solid color-mix(in srgb, var(--border) 82%, transparent);
+    background: var(--glass);
+    box-shadow: 0 10px 30px -28px var(--primary);
 }
 
 @supports (backdrop-filter: blur(1px)) {
@@ -264,14 +272,20 @@ label:focus-visible {
     place-items: center;
     width: 32px;
     height: 32px;
-    border-radius: 9px;
+    border-radius: 10px;
     background: var(--gradient);
     color: #fff;
     font-size: 0.76rem;
     font-weight: 800;
     letter-spacing: 0.02em;
-    box-shadow: 0 6px 16px -8px rgba(99, 102, 241, 0.9);
+    box-shadow: 0 8px 22px -8px rgba(99, 102, 241, 0.95);
     flex-shrink: 0;
+    transition: transform 220ms var(--ease), box-shadow 220ms ease;
+}
+
+.brand:hover .brand-mark {
+    transform: rotate(-7deg) scale(1.06);
+    box-shadow: 0 12px 26px -8px rgba(168, 85, 247, 0.95);
 }
 
 .brand-lg {
@@ -323,6 +337,30 @@ label:focus-visible {
     display: flex;
     align-items: center;
     gap: 0.55rem;
+}
+
+.workspace-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.42rem;
+    margin-left: auto;
+    padding: 0.3rem 0.62rem;
+    border: 1px solid color-mix(in srgb, var(--green) 22%, var(--border));
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--green-soft) 58%, transparent);
+    color: var(--green);
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+}
+
+.status-pulse {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--green);
+    box-shadow: 0 0 0 4px var(--green-soft);
+    animation: pulse 2s ease-in-out infinite;
 }
 
 .topbar-divider {
@@ -597,7 +635,7 @@ label:focus-visible {
     border-color: transparent;
 }
 
-.preview-row > span:nth-child(2) {
+.preview-row>span:nth-child(2) {
     flex: 1;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -707,7 +745,7 @@ label:focus-visible {
     font-weight: 600;
 }
 
-.field > span {
+.field>span {
     color: var(--text-soft);
 }
 
@@ -933,11 +971,30 @@ textarea:focus-visible {
 
 .card {
     position: relative;
-    background: var(--surface);
-    border: 1px solid var(--border);
+    background: linear-gradient(145deg, color-mix(in srgb, var(--surface) 94%, var(--primary-soft)), var(--surface));
+    border: 1px solid color-mix(in srgb, var(--border) 88%, transparent);
     border-radius: var(--radius);
     box-shadow: var(--shadow-sm);
     padding: 1.1rem;
+}
+
+.card::selection {
+    background: var(--primary-soft);
+}
+
+.auth-card,
+.project-card,
+.project-hero,
+.members-section,
+.toolbar,
+.task-row {
+    backdrop-filter: blur(14px) saturate(125%);
+    -webkit-backdrop-filter: blur(14px) saturate(125%);
+}
+
+.auth-card {
+    border-color: color-mix(in srgb, var(--primary) 18%, var(--border));
+    background: linear-gradient(145deg, color-mix(in srgb, var(--surface) 88%, var(--primary-soft)), var(--surface));
 }
 
 .form-card {
@@ -997,6 +1054,40 @@ textarea:focus-visible {
     }
 }
 
+@keyframes ambient-drift {
+    0% {
+        transform: translate3d(-1%, -1%, 0) scale(1);
+    }
+
+    100% {
+        transform: translate3d(1.5%, 1%, 0) scale(1.04);
+    }
+}
+
+@keyframes pulse {
+
+    0%,
+    100% {
+        opacity: 0.72;
+        transform: scale(0.9);
+    }
+
+    50% {
+        opacity: 1;
+        transform: scale(1.15);
+    }
+}
+
+@keyframes gradient-shift {
+    from {
+        background-position: 0% 50%;
+    }
+
+    to {
+        background-position: 100% 50%;
+    }
+}
+
 .boot-screen {
     min-height: 100vh;
     display: grid;
@@ -1044,12 +1135,10 @@ textarea:focus-visible {
 .skeleton {
     display: block;
     border-radius: 8px;
-    background: linear-gradient(
-        90deg,
-        var(--surface-2) 20%,
-        var(--surface-3) 38%,
-        var(--surface-2) 56%
-    );
+    background: linear-gradient(90deg,
+            var(--surface-2) 20%,
+            var(--surface-3) 38%,
+            var(--surface-2) 56%);
     background-size: 300% 100%;
     animation: shimmer 1.5s ease infinite;
 }
@@ -1058,6 +1147,7 @@ textarea:focus-visible {
     0% {
         background-position: 100% 0;
     }
+
     100% {
         background-position: -100% 0;
     }
@@ -1067,7 +1157,7 @@ textarea:focus-visible {
     height: 11px;
 }
 
-.skeleton-line + .skeleton-line {
+.skeleton-line+.skeleton-line {
     margin-top: 0.5rem;
 }
 
@@ -1103,18 +1193,23 @@ textarea:focus-visible {
 .w-30 {
     width: 30%;
 }
+
 .w-40 {
     width: 40%;
 }
+
 .w-50 {
     width: 50%;
 }
+
 .w-60 {
     width: 60%;
 }
+
 .w-70 {
     width: 70%;
 }
+
 .w-90 {
     width: 90%;
 }
@@ -1207,11 +1302,9 @@ textarea:focus-visible {
     position: absolute;
     inset: 0 0 auto;
     height: 2px;
-    background: linear-gradient(
-        90deg,
-        hsl(var(--hue, 250) 85% 62%),
-        hsl(calc(var(--hue, 250) + 45) 85% 62%)
-    );
+    background: linear-gradient(90deg,
+            hsl(var(--hue, 250) 85% 62%),
+            hsl(calc(var(--hue, 250) + 45) 85% 62%));
     opacity: 0;
     transition: opacity 200ms ease;
 }
@@ -1232,9 +1325,9 @@ textarea:focus-visible {
 }
 
 .project-card:hover {
-    transform: translateY(-3px);
-    border-color: var(--border-strong);
-    box-shadow: var(--shadow-lg);
+    transform: translateY(-6px) rotate(-0.35deg);
+    border-color: color-mix(in srgb, var(--primary) 38%, var(--border-strong));
+    box-shadow: var(--shadow-lg), 0 0 0 1px color-mix(in srgb, var(--primary) 12%, transparent);
 }
 
 .project-card:hover::before,
@@ -1256,11 +1349,9 @@ textarea:focus-visible {
     width: 42px;
     height: 42px;
     border-radius: 12px;
-    background: linear-gradient(
-        135deg,
-        hsl(var(--hue, 250) 82% 62%),
-        hsl(calc(var(--hue, 250) + 45) 82% 55%)
-    );
+    background: linear-gradient(135deg,
+            hsl(var(--hue, 250) 82% 62%),
+            hsl(calc(var(--hue, 250) + 45) 82% 55%));
     color: #fff;
     font-size: 0.78rem;
     font-weight: 800;
@@ -1320,6 +1411,10 @@ textarea:focus-visible {
     padding: 1.4rem;
     margin-bottom: 1.35rem;
     overflow: hidden;
+    border-color: color-mix(in srgb, var(--primary) 20%, var(--border));
+    background:
+        linear-gradient(110deg, color-mix(in srgb, var(--primary-soft) 62%, transparent), transparent 48%),
+        linear-gradient(145deg, color-mix(in srgb, var(--surface) 92%, var(--primary-soft)), var(--surface));
 }
 
 .project-hero::after {
@@ -1352,7 +1447,7 @@ textarea:focus-visible {
     letter-spacing: -0.03em;
 }
 
-.project-hero-text > p {
+.project-hero-text>p {
     margin-top: 0.3rem;
     font-size: 0.88rem;
 }
@@ -1373,8 +1468,15 @@ textarea:focus-visible {
     gap: 0.15rem;
     padding: 0.6rem 0.75rem;
     border-radius: 10px;
-    background: var(--surface-2);
+    background: color-mix(in srgb, var(--surface-2) 78%, transparent);
     border: 1px solid var(--border);
+    transition: transform 180ms var(--ease), border-color 180ms ease, background 180ms ease;
+}
+
+.stat:hover {
+    transform: translateY(-2px);
+    border-color: color-mix(in srgb, var(--primary) 32%, var(--border));
+    background: var(--surface-2);
 }
 
 .stat-label {
@@ -1428,12 +1530,15 @@ textarea:focus-visible {
     overflow: hidden;
 }
 
-.progress > span {
+.progress>span {
     display: block;
     height: 100%;
     border-radius: inherit;
-    background: var(--gradient);
+    background: linear-gradient(90deg, var(--primary), #c084fc, #38bdf8);
+    background-size: 180% 100%;
+    box-shadow: 0 0 14px color-mix(in srgb, var(--primary) 45%, transparent);
     transition: width 500ms var(--ease);
+    animation: gradient-shift 4s ease-in-out infinite alternate;
 }
 
 .project-layout {
@@ -1561,29 +1666,35 @@ textarea:focus-visible {
 .task-row:nth-child(2) {
     animation-delay: 30ms;
 }
+
 .task-row:nth-child(3) {
     animation-delay: 60ms;
 }
+
 .task-row:nth-child(4) {
     animation-delay: 90ms;
 }
+
 .task-row:nth-child(5) {
     animation-delay: 120ms;
 }
+
 .task-row:nth-child(6) {
     animation-delay: 150ms;
 }
+
 .task-row:nth-child(7) {
     animation-delay: 180ms;
 }
+
 .task-row:nth-child(8) {
     animation-delay: 210ms;
 }
 
 .task-row:hover {
-    border-color: var(--border-strong);
-    box-shadow: 0 10px 26px -20px rgba(16, 24, 40, 0.55);
-    transform: translateY(-1px);
+    border-color: color-mix(in srgb, var(--primary) 28%, var(--border-strong));
+    box-shadow: 0 14px 30px -20px rgba(16, 24, 40, 0.65), 0 0 0 1px color-mix(in srgb, var(--primary) 8%, transparent);
+    transform: translateY(-2px) scale(1.003);
 }
 
 .task-row[data-status='done'] .task-text strong {
@@ -1800,8 +1911,8 @@ textarea:focus-visible {
     z-index: 60;
     display: flex;
     justify-content: flex-end;
-    background: rgba(6, 8, 14, 0.5);
-    backdrop-filter: blur(3px);
+    background: color-mix(in srgb, #06080e 58%, transparent);
+    backdrop-filter: blur(8px) saturate(120%);
     -webkit-backdrop-filter: blur(3px);
     animation: fade-in 160ms ease both;
 }
@@ -1822,6 +1933,7 @@ textarea:focus-visible {
         transform: translateX(28px);
         opacity: 0.5;
     }
+
     to {
         transform: translateX(0);
         opacity: 1;
@@ -1832,6 +1944,7 @@ textarea:focus-visible {
     from {
         opacity: 0;
     }
+
     to {
         opacity: 1;
     }
@@ -1842,6 +1955,7 @@ textarea:focus-visible {
         opacity: 0;
         transform: translateY(6px);
     }
+
     to {
         opacity: 1;
         transform: translateY(0);
@@ -1945,7 +2059,7 @@ textarea:focus-visible {
     gap: 1.15rem;
 }
 
-.drawer > .banner {
+.drawer>.banner {
     margin: 0.75rem 1.35rem 0;
 }
 
@@ -2230,6 +2344,7 @@ textarea:focus-visible {
         opacity: 0;
         transform: translateY(10px) scale(0.98);
     }
+
     to {
         opacity: 1;
         transform: translateY(0) scale(1);
@@ -2280,7 +2395,8 @@ textarea:focus-visible {
 
     .topnav,
     .topbar-divider,
-    .user-name {
+    .user-name,
+    .workspace-status {
         display: none;
     }
 
@@ -2355,6 +2471,7 @@ textarea:focus-visible {
 /* ---------- motion preferences ---------- */
 
 @media (prefers-reduced-motion: reduce) {
+
     *,
     *::before,
     *::after {

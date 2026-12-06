@@ -29,6 +29,11 @@ export default function Layout() {
                         </NavLink>
                     </nav>
 
+                    <div className="workspace-status" aria-label="Workspace status">
+                        <span className="status-pulse" aria-hidden="true" />
+                        <span>Workspace live</span>
+                    </div>
+
                     <div className="topbar-right">
                         <ThemeToggle />
                         <span className="topbar-divider" aria-hidden="true" />
