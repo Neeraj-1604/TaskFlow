@@ -1,5 +1,6 @@
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../lib/AuthContext.jsx';
+import { LogoMark } from './Icons.jsx';
 
 export default function ProtectedRoute() {
     const { user, loading } = useAuth();
@@ -7,8 +8,15 @@ export default function ProtectedRoute() {
 
     if (loading) {
         return (
-            <div className="boot-screen">
-                <span className="spinner" />
+            <div className="boot-screen" role="status">
+                <span className="boot-mark">
+                    <LogoMark size={30} />
+                </span>
+                <span className="boot-loader" aria-hidden="true">
+                    <i />
+                    <i />
+                    <i />
+                </span>
                 <p>Restoring your session…</p>
             </div>
         );

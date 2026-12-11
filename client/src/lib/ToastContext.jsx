@@ -37,7 +37,11 @@ export function ToastProvider({ children }) {
                 {toasts.map((item) => {
                     const Icon = ICONS[item.tone] || InfoIcon;
                     return (
-                        <div key={item.id} className={`toast toast-${item.tone}`}>
+                        <div
+                            key={item.id}
+                            className={`toast toast-${item.tone}`}
+                            style={{ '--toast-life': `${AUTO_DISMISS_MS}ms` }}
+                        >
                             <span className="toast-icon">
                                 <Icon size={16} />
                             </span>
@@ -50,6 +54,7 @@ export function ToastProvider({ children }) {
                             >
                                 <XIcon size={14} />
                             </button>
+                            <span className="toast-timer" aria-hidden="true" />
                         </div>
                     );
                 })}

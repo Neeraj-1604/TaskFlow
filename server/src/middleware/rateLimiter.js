@@ -31,12 +31,12 @@ const generalLimiter = rateLimit({
 });
 
 const authLimiter = rateLimit({
-    windowMs: 15 * 60 * 1000,
+    windowMs: 60 * 1000,
     limit: 20,
     standardHeaders: 'draft-7',
     legacyHeaders: false,
     skip,
-    message: limitResponse('Too many authentication attempts. Please try again in 15 minutes.'),
+    message: limitResponse('Too many authentication attempts. Please try again in 1 minute.'),
 });
 
 module.exports = {

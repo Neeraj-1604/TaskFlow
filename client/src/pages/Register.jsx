@@ -1,6 +1,9 @@
 import { useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import AuthShell from '../components/AuthShell.jsx';
+import PasswordField from '../components/PasswordField.jsx';
+import { Magnet, StarBorder } from '../components/fx/Interactive.jsx';
+import { ArrowRightIcon } from '../components/Icons.jsx';
 import { useAuth } from '../lib/AuthContext.jsx';
 
 export default function Register() {
@@ -67,26 +70,23 @@ export default function Register() {
                     />
                 </label>
 
-                <label className="field">
-                    <span>Password</span>
-                    <input
-                        type="password"
-                        autoComplete="new-password"
-                        required
-                        minLength={8}
-                        maxLength={128}
-                        value={form.password}
-                        onChange={update('password')}
-                        placeholder="At least 8 characters"
-                    />
-                    <small className="hint">
-                        Must include uppercase, lowercase, a number and a special character.
-                    </small>
-                </label>
+                <PasswordField
+                    autoComplete="new-password"
+                    required
+                    minLength={8}
+                    maxLength={128}
+                    value={form.password}
+                    onChange={update('password')}
+                    placeholder="At least 8 characters"
+                    showStrength
+                />
 
-                <button type="submit" className="btn btn-primary btn-block" disabled={submitting}>
-                    {submitting ? 'Creating account…' : 'Create account'}
-                </button>
+                <Magnet className="magnet-block" strength={10}>
+                    <StarBorder type="submit" className="btn-star btn-block" disabled={submitting}>
+                        {submitting ? 'Creating account…' : 'Create account'}
+                        {!submitting && <ArrowRightIcon size={17} className="btn-arrow" />}
+                    </StarBorder>
+                </Magnet>
             </form>
         </AuthShell>
     );

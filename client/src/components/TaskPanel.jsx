@@ -1,13 +1,19 @@
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { api } from '../lib/api.js';
 import { useToast } from '../lib/ToastContext.jsx';
 import {
     TASK_PRIORITIES,
     TASK_STATUSES,
+    accentFromString,
     formatDateTime,
     initials,
+    priorityLabel,
+    priorityTone,
     statusLabel,
+    statusTone,
 } from '../lib/ui.js';
+import { celebrateFrom } from './fx/SparkLayer.jsx';
 import {
     CalendarIcon,
     CheckIcon,
@@ -82,8 +88,9 @@ export default function TaskPanel({
         };
     }, [onClose]);
 
-    const patchTask = async (payload) => {
+    const patchTask = async (payload, event) => {
         setError('');
+        if (payload.status === 'done' && event) celebrateFrom(event);
         try {
             const json = await api.patch(base, payload);
             setTask((current) => ({ ...current, ...json.data }));
@@ -164,7 +171,9 @@ export default function TaskPanel({
 
     const canDeleteTask = canModerate || (task && task.creatorId === currentUser.id);
 
-    return (
+    // Portal to <body>: animated ancestors (transforms) would otherwise trap
+    // this fixed overlay inside the page column.
+    return createPortal(
         <div className="drawer-overlay" onClick={onClose}>
             <aside
                 className="drawer"
@@ -179,10 +188,10 @@ export default function TaskPanel({
                         <h2>{task?.title || 'Loading…'}</h2>
                         {task && (
                             <div className="drawer-tags">
-                                <span className={`pill pill-${task.priority}`}>
-                                    {statusLabel(task.priority)} priority
+                                <span className={`pill tone-${priorityTone(task.priority)}`}>
+                                    {priorityLabel(task.priority)} priority
                                 </span>
-                                <span className={`pill pill-status pill-status-${task.status}`}>
+                                <span className={`pill pill-dot tone-${statusTone(task.status)}`}>
                                     {statusLabel(task.status)}
                                 </span>
                             </div>
@@ -215,6 +224,19 @@ export default function TaskPanel({
                     </div>
                 ) : task ? (
                     <div className="drawer-body">
+                        <button
+                            type="button"
+                            className={`complete-btn${task.status === 'done' ? ' is-done' : ''}`}
+                            onClick={(event) =>
+                                patchTask({ status: task.status === 'done' ? 'todo' : 'done' }, event)
+                            }
+                        >
+                            <span className="complete-check" aria-hidden="true">
+                                <CheckIcon size={14} />
+                            </span>
+                            {task.status === 'done' ? 'Completed — click to reopen' : 'Mark complete'}
+                        </button>
+
                         {task.description && (
                             <p className="task-description">{task.description}</p>
                         )}
@@ -315,7 +337,9 @@ export default function TaskPanel({
                                             canModerate || comment.authorId === currentUser.id;
                                         return (
                                             <li key={comment.id} className="comment">
-                                                <span className="avatar avatar-sm">
+                                                <span
+                                                    className={`avatar avatar-sm tone-${accentFromString(comment.authorName || '')}`}
+                                                >
                                                     {initials(comment.authorName)}
                                                 </span>
                                                 <div className="comment-body">
@@ -413,7 +437,7 @@ export default function TaskPanel({
                                 </span>
                             )}
                             {task.status === 'done' && (
-                                <span className="pill pill-status pill-status-done">
+                                <span className="pill tone-lime">
                                     <CheckIcon size={12} />
                                     Completed
                                 </span>
@@ -437,6 +461,7 @@ export default function TaskPanel({
                     <p className="muted">Task not found.</p>
                 )}
             </aside>
-        </div>
+        </div>,
+        document.body
     );
 }

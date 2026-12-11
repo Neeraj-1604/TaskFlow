@@ -1,4 +1,14 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import {
+    createContext,
+    useCallback,
+    useContext,
+    useEffect,
+    useLayoutEffect,
+    useMemo,
+    useState,
+} from 'react';
+import { flushSync } from 'react-dom';
+import { prefersReducedMotion } from './motion.js';
 
 const STORAGE_KEY = 'taskflow-theme';
 const ThemeContext = createContext(null);
@@ -7,11 +17,15 @@ const ThemeContext = createContext(null);
 const currentTheme = () =>
     document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
 
+const THEME_COLORS = { light: '#fbf6ee', dark: '#061614' };
+
 export function ThemeProvider({ children }) {
     const [theme, setTheme] = useState(currentTheme);
 
-    useEffect(() => {
+    // Layout effect so the attribute flips inside flushSync (view transitions).
+    useLayoutEffect(() => {
         document.documentElement.dataset.theme = theme;
+        document.querySelector('meta[name="theme-color"]')?.setAttribute('content', THEME_COLORS[theme]);
     }, [theme]);
 
     // Follow the OS while the user has never picked a theme explicitly.
@@ -26,7 +40,7 @@ export function ThemeProvider({ children }) {
         return () => media.removeEventListener('change', onChange);
     }, []);
 
-    const toggleTheme = useCallback(() => {
+    const flip = useCallback(() => {
         setTheme((current) => {
             const next = current === 'dark' ? 'light' : 'dark';
             try {
@@ -37,6 +51,48 @@ export function ThemeProvider({ children }) {
             return next;
         });
     }, []);
+
+    /**
+     * Toggle the theme. With a pointer event, the new theme spreads out as a
+     * circle from the click point (View Transitions API, where supported).
+     */
+    const toggleTheme = useCallback(
+        (event) => {
+            if (!document.startViewTransition || prefersReducedMotion()) {
+                flip();
+                return;
+            }
+            const rect = event?.currentTarget?.getBoundingClientRect?.();
+            const x = event?.clientX || (rect ? rect.left + rect.width / 2 : window.innerWidth / 2);
+            const y = event?.clientY || (rect ? rect.top + rect.height / 2 : 0);
+            const radius = Math.hypot(
+                Math.max(x, window.innerWidth - x),
+                Math.max(y, window.innerHeight - y)
+            );
+
+            const transition = document.startViewTransition(() => {
+                flushSync(flip);
+            });
+            transition.ready
+                .then(() => {
+                    document.documentElement.animate(
+                        {
+                            clipPath: [
+                                `circle(0px at ${x}px ${y}px)`,
+                                `circle(${radius}px at ${x}px ${y}px)`,
+                            ],
+                        },
+                        {
+                            duration: 650,
+                            easing: 'cubic-bezier(0.7, 0, 0.25, 1)',
+                            pseudoElement: '::view-transition-new(root)',
+                        }
+                    );
+                })
+                .catch(() => {});
+        },
+        [flip]
+    );
 
     const value = useMemo(() => ({ theme, toggleTheme }), [theme, toggleTheme]);
 

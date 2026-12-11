@@ -1,6 +1,9 @@
 import { useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import AuthShell from '../components/AuthShell.jsx';
+import PasswordField from '../components/PasswordField.jsx';
+import { Magnet, StarBorder } from '../components/fx/Interactive.jsx';
+import { ArrowRightIcon } from '../components/Icons.jsx';
 import { useAuth } from '../lib/AuthContext.jsx';
 
 export default function Login() {
@@ -54,21 +57,20 @@ export default function Login() {
                     />
                 </label>
 
-                <label className="field">
-                    <span>Password</span>
-                    <input
-                        type="password"
-                        autoComplete="current-password"
-                        required
-                        value={form.password}
-                        onChange={update('password')}
-                        placeholder="••••••••"
-                    />
-                </label>
+                <PasswordField
+                    autoComplete="current-password"
+                    required
+                    value={form.password}
+                    onChange={update('password')}
+                    placeholder="••••••••"
+                />
 
-                <button type="submit" className="btn btn-primary btn-block" disabled={submitting}>
-                    {submitting ? 'Signing in…' : 'Sign in'}
-                </button>
+                <Magnet className="magnet-block" strength={10}>
+                    <StarBorder type="submit" className="btn-star btn-block" disabled={submitting}>
+                        {submitting ? 'Signing in…' : 'Sign in'}
+                        {!submitting && <ArrowRightIcon size={17} className="btn-arrow" />}
+                    </StarBorder>
+                </Magnet>
             </form>
         </AuthShell>
     );

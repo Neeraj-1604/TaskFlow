@@ -165,3 +165,84 @@ export function InfoIcon({ size = 18, ...rest }) {
         </svg>
     );
 }
+
+export function ArrowLeftIcon({ size = 18, ...rest }) {
+    return (
+        <svg {...iconProps(size, rest)}>
+            <path d="M19 12H5M11 18l-6-6 6-6" />
+        </svg>
+    );
+}
+
+export function LayersIcon({ size = 18, ...rest }) {
+    return (
+        <svg {...iconProps(size, rest)}>
+            <path d="m12 3 9 5-9 5-9-5 9-5Z" />
+            <path d="m3 13 9 5 9-5" />
+        </svg>
+    );
+}
+
+export function ZapIcon({ size = 18, ...rest }) {
+    return (
+        <svg {...iconProps(size, rest)}>
+            <path d="M13 2 4 14h7l-1 8 9-12h-7l1-8Z" />
+        </svg>
+    );
+}
+
+export function ClockIcon({ size = 18, ...rest }) {
+    return (
+        <svg {...iconProps(size, rest)}>
+            <circle cx="12" cy="12" r="9" />
+            <path d="M12 7v5l3 2" />
+        </svg>
+    );
+}
+
+export function EyeIcon({ size = 18, ...rest }) {
+    return (
+        <svg {...iconProps(size, rest)}>
+            <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z" />
+            <circle cx="12" cy="12" r="3" />
+        </svg>
+    );
+}
+
+export function EyeOffIcon({ size = 18, ...rest }) {
+    return (
+        <svg {...iconProps(size, rest)}>
+            <path d="M3 3l18 18" />
+            <path d="M10.6 5.1A10.6 10.6 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-3.2 4.1M6.6 6.6C3.9 8.4 2 12 2 12s3.6 7 10 7a9.9 9.9 0 0 0 5.4-1.6" />
+            <path d="M9.9 9.9a3 3 0 0 0 4.2 4.2" />
+        </svg>
+    );
+}
+
+export function TargetIcon({ size = 18, ...rest }) {
+    return (
+        <svg {...iconProps(size, rest)}>
+            <circle cx="12" cy="12" r="9" />
+            <circle cx="12" cy="12" r="5" />
+            <circle cx="12" cy="12" r="1" />
+        </svg>
+    );
+}
+
+export function FlagIcon({ size = 18, ...rest }) {
+    return (
+        <svg {...iconProps(size, rest)}>
+            <path d="M5 21V4M5 4h11l-2 4 2 4H5" />
+        </svg>
+    );
+}
+
+/** The TaskFlow mark: a check that flows into an arrow. */
+export function LogoMark({ size = 22, ...rest }) {
+    return (
+        <svg {...iconProps(size, { strokeWidth: 2.4, ...rest })}>
+            <path className="logo-path" d="M4 12.5 9 17.5 20 6.5" />
+            <path className="logo-tail" d="M14 6.5h6v6" />
+        </svg>
+    );
+}

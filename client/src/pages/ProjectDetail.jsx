@@ -5,22 +5,42 @@ import { api } from '../lib/api.js';
 import { useAuth } from '../lib/AuthContext.jsx';
 import { useToast } from '../lib/ToastContext.jsx';
 import {
+    ROLE_TONES,
     TASK_PRIORITIES,
     TASK_STATUSES,
+    accentFromString,
     formatDate,
-    hueFromString,
     initials,
+    priorityLabel,
+    priorityTone,
     statusLabel,
 } from '../lib/ui.js';
+import Aurora from '../components/fx/Aurora.jsx';
+import { celebrateFrom } from '../components/fx/SparkLayer.jsx';
+import { SegmentedTabs, SpotlightCard } from '../components/fx/Interactive.jsx';
+import { CountUp, SplitText } from '../components/fx/Text.jsx';
 import {
+    ArrowLeftIcon,
     ArrowRightIcon,
     CalendarIcon,
+    CheckIcon,
     InboxIcon,
     PlusIcon,
     SearchIcon,
     TrashIcon,
     UsersIcon,
+    XIcon,
 } from '../components/Icons.jsx';
+
+// Aurora palettes keyed by the project's accent, so each project glows differently.
+const HERO_PALETTES = {
+    coral: { light: { base: '#fff1e6', c1: '#ffb08a', c2: '#ffd9a0', c3: '#ffe6d6', glow: 0.6 }, dark: { base: '#1a0f0b', c1: '#7a2c14', c2: '#ff7a4d', c3: '#ffb020', glow: 0.8 } },
+    amber: { light: { base: '#fff6e0', c1: '#ffd27a', c2: '#ffe9b0', c3: '#ffc59a', glow: 0.6 }, dark: { base: '#171206', c1: '#6b4a07', c2: '#ffb020', c3: '#ff7a4d', glow: 0.8 } },
+    lime: { light: { base: '#f6fbe4', c1: '#d6f27a', c2: '#effabb', c3: '#b9ecd9', glow: 0.6 }, dark: { base: '#0d1607', c1: '#3e5c0a', c2: '#c6f432', c3: '#2dd4bf', glow: 0.8 } },
+    teal: { light: { base: '#e8faf6', c1: '#8fe6d6', c2: '#c9f4ea', c3: '#ffe1c2', glow: 0.6 }, dark: { base: '#04201c', c1: '#0f5f55', c2: '#2dd4bf', c3: '#c6f432', glow: 0.8 } },
+    sky: { light: { base: '#eaf5ff', c1: '#9fd3ff', c2: '#d3ecff', c3: '#c3f1e4', glow: 0.6 }, dark: { base: '#06152a', c1: '#0e4a7a', c2: '#38a3f5', c3: '#2dd4bf', glow: 0.8 } },
+    rose: { light: { base: '#fff0f1', c1: '#ffb0bb', c2: '#ffd8cc', c3: '#ffe9b8', glow: 0.6 }, dark: { base: '#1a0a0e', c1: '#7a1f33', c2: '#ff5c7a', c3: '#ffb020', glow: 0.8 } },
+};
 
 const EMPTY_TASK = { title: '', description: '', priority: 'medium', assigneeId: '', dueDate: '' };
 const EMPTY_MEMBER = { email: '', role: 'member' };
@@ -178,6 +198,11 @@ export default function ProjectDetail() {
         setFilters((current) => ({ ...current, [field]: event.target.value }));
     };
 
+    const setStatusFilter = (status) => {
+        setPage(1);
+        setFilters((current) => ({ ...current, status: current.status === status ? '' : status }));
+    };
+
     const createTask = async (event) => {
         event.preventDefault();
         setError('');
@@ -204,8 +229,9 @@ export default function ProjectDetail() {
         }
     };
 
-    const quickStatusChange = async (task, status) => {
+    const quickStatusChange = async (task, status, event) => {
         setError('');
+        if (status === 'done' && event) celebrateFrom(event);
         try {
             const json = await api.patch(`/projects/${projectId}/tasks/${task.id}`, { status });
             setTasks((current) =>
@@ -219,7 +245,10 @@ export default function ProjectDetail() {
                     [status]: (current[status] || 0) + 1,
                 };
             });
-            toast(`Moved to ${statusLabel(status)}`, 'info');
+            toast(
+                status === 'done' ? `“${task.title}” done — nice work!` : `Moved to ${statusLabel(status)}`,
+                status === 'done' ? 'success' : 'info'
+            );
         } catch (err) {
             setError(err.message);
         }
@@ -313,6 +342,7 @@ export default function ProjectDetail() {
         toast('Task deleted', 'error');
     };
 
+
     if (loading) {
         return (
             <div className="detail-skeleton" aria-hidden="true">
@@ -334,7 +364,7 @@ export default function ProjectDetail() {
         return (
             <div className="empty-state">
                 <span className="empty-icon">
-                    <InboxIcon size={26} />
+                    <InboxIcon size={28} />
                 </span>
                 <h2>Project unavailable</h2>
                 <p>{error || 'You may not have access to this project.'}</p>
@@ -347,73 +377,114 @@ export default function ProjectDetail() {
 
     const total = stats?.total || 0;
     const completion = total ? Math.round(((stats?.done || 0) / total) * 100) : 0;
+    const accent = accentFromString(project.id || project.name);
+    const ringRadius = 34;
+    const ringLength = 2 * Math.PI * ringRadius;
+
+    const statusTabs = [
+        { value: '', label: 'All', count: stats ? stats.total : undefined },
+        ...TASK_STATUSES.map((status) => ({
+            value: status.value,
+            label: status.label,
+            tone: status.tone,
+            count: stats ? (stats[status.value] ?? 0) : undefined,
+        })),
+    ];
 
     return (
         <>
             <Link to="/" className="back-link">
-                ← All projects
+                <ArrowLeftIcon size={16} />
+                All projects
             </Link>
 
-            <section
-                className="card project-hero project-hero-featured"
-                style={{ '--hue': hueFromString(project.id || project.name) }}
-            >
-                <div className="project-hero-main">
-                    <span className="project-icon project-icon-lg">{initials(project.name)}</span>
-                    <div className="project-hero-text">
-                        <div className="title-row">
-                            <h1>{project.name}</h1>
-                            <span className={`badge badge-${role}`}>{role}</span>
+            <section className={`project-hero tone-${accent}`}>
+                <Aurora palette={HERO_PALETTES[accent]} />
+                <div className="project-hero-inner">
+                    <div className="project-hero-main">
+                        <span className="project-icon project-icon-lg">{initials(project.name)}</span>
+                        <div className="project-hero-text">
+                            <div className="title-row">
+                                <h1 key={project.name}>
+                                    <SplitText text={project.name} />
+                                </h1>
+                                <span className={`badge tone-${ROLE_TONES[role] || 'sky'}`}>{role}</span>
+                            </div>
+                            <p className="hero-desc">{project.description || 'No description'}</p>
                         </div>
-                        <p className="muted">{project.description || 'No description'}</p>
-                    </div>
-                    {canManage && (
-                        <div className="head-actions">
-                            <button
-                                type="button"
-                                className="btn btn-ghost"
-                                onClick={() => setShowProjectEdit((open) => !open)}
-                            >
-                                {showProjectEdit ? 'Cancel' : 'Edit'}
-                            </button>
-                            {role === 'owner' && (
+                        {canManage && (
+                            <div className="head-actions">
                                 <button
                                     type="button"
-                                    className="btn btn-danger"
-                                    onClick={deleteProject}
+                                    className="btn btn-glass"
+                                    onClick={() => setShowProjectEdit((open) => !open)}
                                 >
-                                    <TrashIcon size={16} />
-                                    Delete
+                                    {showProjectEdit ? 'Cancel' : 'Edit'}
                                 </button>
-                            )}
-                        </div>
-                    )}
-                </div>
+                                {role === 'owner' && (
+                                    <button
+                                        type="button"
+                                        className="btn btn-danger"
+                                        onClick={deleteProject}
+                                    >
+                                        <TrashIcon size={16} />
+                                        Delete
+                                    </button>
+                                )}
+                            </div>
+                        )}
+                    </div>
 
-                <div className="stat-strip">
-                    {TASK_STATUSES.map((status) => (
-                        <div key={status.value} className="stat">
-                            <span className="stat-label">{status.label}</span>
-                            <strong>{stats ? (stats[status.value] ?? 0) : '—'}</strong>
+                    <div className="stat-strip">
+                        {TASK_STATUSES.map((status) => (
+                            <button
+                                type="button"
+                                key={status.value}
+                                className={`stat tone-${status.tone}${filters.status === status.value ? ' is-active' : ''}`}
+                                onClick={() => setStatusFilter(status.value)}
+                                aria-pressed={filters.status === status.value}
+                                title={`Show ${status.label.toLowerCase()} tasks`}
+                            >
+                                <span className="stat-label">
+                                    <span className="stat-dot" aria-hidden="true" />
+                                    {status.label}
+                                </span>
+                                <strong>{stats ? <CountUp value={stats[status.value] ?? 0} /> : '—'}</strong>
+                            </button>
+                        ))}
+                        <div className="progress-ring-block">
+                            <svg className="progress-ring" viewBox="0 0 80 80" aria-hidden="true">
+                                <defs>
+                                    <linearGradient id="ring-gradient" x1="0" y1="0" x2="1" y2="1">
+                                        <stop offset="0%" stopColor="var(--coral)" />
+                                        <stop offset="55%" stopColor="var(--amber)" />
+                                        <stop offset="100%" stopColor="var(--lime)" />
+                                    </linearGradient>
+                                </defs>
+                                <circle className="ring-track" cx="40" cy="40" r={ringRadius} />
+                                <circle
+                                    className="ring-value"
+                                    cx="40"
+                                    cy="40"
+                                    r={ringRadius}
+                                    strokeDasharray={ringLength}
+                                    strokeDashoffset={ringLength * (1 - completion / 100)}
+                                />
+                            </svg>
+                            <div
+                                className="progress-ring-text"
+                                role="progressbar"
+                                aria-valuemin={0}
+                                aria-valuemax={100}
+                                aria-valuenow={completion}
+                                aria-label="Project completion"
+                            >
+                                <strong>{stats ? <CountUp value={completion} suffix="%" /> : '—'}</strong>
+                                <span className="meta">
+                                    {stats ? `${stats.done}/${stats.total} done` : 'Counting…'}
+                                </span>
+                            </div>
                         </div>
-                    ))}
-                    <div className="progress-block">
-                        <div className="progress-head">
-                            <span>Progress</span>
-                            <strong>{stats ? `${completion}%` : '—'}</strong>
-                        </div>
-                        <div
-                            className="progress"
-                            role="progressbar"
-                            aria-valuemin={0}
-                            aria-valuemax={100}
-                            aria-valuenow={completion}
-                        >
-                            <span style={{ width: `${completion}%` }} />
-                        </div>
-                        <span className="meta">
-                            {stats ? `${stats.done} of ${stats.total} tasks done` : 'Counting tasks…'}
-                        </span>
                     </div>
                 </div>
             </section>
@@ -451,9 +522,11 @@ export default function ProjectDetail() {
                             />
                         </label>
                     </div>
-                    <button type="submit" className="btn btn-primary" disabled={savingProject}>
-                        {savingProject ? 'Saving…' : 'Save changes'}
-                    </button>
+                    <div className="form-actions">
+                        <button type="submit" className="btn btn-primary" disabled={savingProject}>
+                            {savingProject ? 'Saving…' : 'Save changes'}
+                        </button>
+                    </div>
                 </form>
             )}
 
@@ -461,7 +534,7 @@ export default function ProjectDetail() {
                 <section className="tasks-section">
                     <div className="section-head">
                         <div>
-                            <h2>Tasks</h2>
+                            <h2 className="section-display">Tasks</h2>
                             <p className="meta">
                                 {pagination
                                     ? `${pagination.totalItems} task${
@@ -472,11 +545,12 @@ export default function ProjectDetail() {
                         </div>
                         <button
                             type="button"
-                            className="btn btn-primary btn-sm"
+                            className="btn btn-primary"
                             onClick={() => setShowTaskForm((open) => !open)}
+                            aria-expanded={showTaskForm}
                         >
-                            <PlusIcon size={16} />
-                            {showTaskForm ? 'Cancel' : 'New task'}
+                            {showTaskForm ? <XIcon size={16} /> : <PlusIcon size={16} />}
+                            {showTaskForm ? 'Close' : 'New task'}
                         </button>
                     </div>
 
@@ -508,24 +582,25 @@ export default function ProjectDetail() {
                                 />
                             </label>
                             <div className="grid-3">
-                                <label className="field">
+                                <div className="field">
                                     <span>Priority</span>
-                                    <select
-                                        value={taskForm.priority}
-                                        onChange={(event) =>
-                                            setTaskForm({
-                                                ...taskForm,
-                                                priority: event.target.value,
-                                            })
-                                        }
-                                    >
+                                    <div className="priority-picker" role="radiogroup" aria-label="Priority">
                                         {TASK_PRIORITIES.map((option) => (
-                                            <option key={option.value} value={option.value}>
+                                            <button
+                                                type="button"
+                                                key={option.value}
+                                                role="radio"
+                                                aria-checked={taskForm.priority === option.value}
+                                                className={`priority-option tone-${option.tone}`}
+                                                onClick={() =>
+                                                    setTaskForm({ ...taskForm, priority: option.value })
+                                                }
+                                            >
                                                 {option.label}
-                                            </option>
+                                            </button>
                                         ))}
-                                    </select>
-                                </label>
+                                    </div>
+                                </div>
                                 <label className="field">
                                     <span>Assignee</span>
                                     <select
@@ -559,15 +634,24 @@ export default function ProjectDetail() {
                                     />
                                 </label>
                             </div>
-                            <button
-                                type="submit"
-                                className="btn btn-primary"
-                                disabled={creatingTask}
-                            >
-                                {creatingTask ? 'Creating…' : 'Create task'}
-                            </button>
+                            <div className="form-actions">
+                                <button
+                                    type="submit"
+                                    className="btn btn-primary"
+                                    disabled={creatingTask}
+                                >
+                                    {creatingTask ? 'Creating…' : 'Create task'}
+                                </button>
+                            </div>
                         </form>
                     )}
+
+                    <SegmentedTabs
+                        label="Filter by status"
+                        options={statusTabs}
+                        value={filters.status}
+                        onChange={setStatusFilter}
+                    />
 
                     <form className="toolbar" onSubmit={applySearch}>
                         <div className="search-wrap">
@@ -578,18 +662,15 @@ export default function ProjectDetail() {
                                 placeholder="Search title or description…"
                                 value={searchDraft}
                                 onChange={(event) => setSearchDraft(event.target.value)}
+                                aria-label="Search tasks"
                             />
                             <kbd className="search-kbd">⌘K</kbd>
                         </div>
-                        <select value={filters.status} onChange={changeFilter('status')}>
-                            <option value="">All statuses</option>
-                            {TASK_STATUSES.map((option) => (
-                                <option key={option.value} value={option.value}>
-                                    {option.label}
-                                </option>
-                            ))}
-                        </select>
-                        <select value={filters.priority} onChange={changeFilter('priority')}>
+                        <select
+                            value={filters.priority}
+                            onChange={changeFilter('priority')}
+                            aria-label="Filter by priority"
+                        >
                             <option value="">All priorities</option>
                             {TASK_PRIORITIES.map((option) => (
                                 <option key={option.value} value={option.value}>
@@ -597,7 +678,7 @@ export default function ProjectDetail() {
                                 </option>
                             ))}
                         </select>
-                        <button type="submit" className="btn btn-ghost btn-sm">
+                        <button type="submit" className="btn btn-ghost">
                             Search
                         </button>
                     </form>
@@ -618,67 +699,93 @@ export default function ProjectDetail() {
                         </div>
                     ) : (
                         <ul className="task-list">
-                            {tasks.map((task) => (
-                                <li
-                                    key={task.id}
-                                    className="task-row"
-                                    data-status={task.status}
-                                >
-                                    <button
-                                        type="button"
-                                        className="task-main"
-                                        onClick={() => setActiveTaskId(task.id)}
+                            {tasks.map((task, index) => {
+                                const isDone = task.status === 'done';
+                                return (
+                                    <li
+                                        key={task.id}
+                                        className={`task-row tone-${priorityTone(task.priority)}${isDone ? ' is-done' : ''}`}
+                                        data-status={task.status}
+                                        style={{ '--i': index }}
                                     >
-                                        <span className={`priority-dot priority-${task.priority}`} />
-                                        <span className="task-text">
-                                            <strong>{task.title}</strong>
-                                            <span className="meta task-desc">
-                                                {task.description || 'No description'}
+                                        <button
+                                            type="button"
+                                            className="task-check"
+                                            onClick={(event) =>
+                                                quickStatusChange(task, isDone ? 'todo' : 'done', event)
+                                            }
+                                            aria-label={
+                                                isDone
+                                                    ? `Reopen “${task.title}”`
+                                                    : `Mark “${task.title}” as done`
+                                            }
+                                            title={isDone ? 'Reopen task' : 'Mark as done'}
+                                        >
+                                            <CheckIcon size={14} />
+                                        </button>
+                                        <button
+                                            type="button"
+                                            className="task-main"
+                                            onClick={() => setActiveTaskId(task.id)}
+                                        >
+                                            <span className="task-text">
+                                                <strong>{task.title}</strong>
+                                                <span className="meta task-desc">
+                                                    {task.description || 'No description'}
+                                                </span>
                                             </span>
-                                        </span>
-                                        <span className="task-side">
-                                            <span className="assignee">
-                                                {task.assigneeName ? (
-                                                    <span className="avatar avatar-xs">
-                                                        {initials(task.assigneeName)}
+                                            <span className="task-side">
+                                                <span className="pill pill-priority">
+                                                    {priorityLabel(task.priority)}
+                                                </span>
+                                                {task.dueDate ? (
+                                                    <span
+                                                        className={`due-chip${
+                                                            isOverdue(task) ? ' overdue' : ''
+                                                        }`}
+                                                    >
+                                                        <CalendarIcon size={12} />
+                                                        {formatDate(task.dueDate)}
                                                     </span>
                                                 ) : null}
-                                                <span className="meta">
-                                                    {task.assigneeName || 'Unassigned'}
+                                                <span
+                                                    className="assignee"
+                                                    title={task.assigneeName || 'Unassigned'}
+                                                >
+                                                    {task.assigneeName ? (
+                                                        <span
+                                                            className={`avatar avatar-xs tone-${accentFromString(task.assigneeName)}`}
+                                                        >
+                                                            {initials(task.assigneeName)}
+                                                        </span>
+                                                    ) : (
+                                                        <span className="avatar avatar-xs avatar-empty">?</span>
+                                                    )}
+                                                    <span className="meta assignee-name">
+                                                        {task.assigneeName || 'Unassigned'}
+                                                    </span>
                                                 </span>
                                             </span>
-                                            {task.dueDate ? (
-                                                <span
-                                                    className={`due-chip${
-                                                        isOverdue(task) ? ' overdue' : ''
-                                                    }`}
-                                                >
-                                                    <CalendarIcon size={12} />
-                                                    {formatDate(task.dueDate)}
-                                                </span>
-                                            ) : (
-                                                <span className="meta">No due date</span>
-                                            )}
-                                        </span>
-                                    </button>
-                                    <select
-                                        className="status-select"
-                                        data-status={task.status}
-                                        value={task.status}
-                                        title={statusLabel(task.status)}
-                                        aria-label={`Status for ${task.title}`}
-                                        onChange={(event) =>
-                                            quickStatusChange(task, event.target.value)
-                                        }
-                                    >
-                                        {TASK_STATUSES.map((option) => (
-                                            <option key={option.value} value={option.value}>
-                                                {option.label}
-                                            </option>
-                                        ))}
-                                    </select>
-                                </li>
-                            ))}
+                                        </button>
+                                        <select
+                                            className="status-select"
+                                            data-status={task.status}
+                                            value={task.status}
+                                            title={statusLabel(task.status)}
+                                            aria-label={`Status for ${task.title}`}
+                                            onChange={(event) =>
+                                                quickStatusChange(task, event.target.value)
+                                            }
+                                        >
+                                            {TASK_STATUSES.map((option) => (
+                                                <option key={option.value} value={option.value}>
+                                                    {option.label}
+                                                </option>
+                                            ))}
+                                        </select>
+                                    </li>
+                                );
+                            })}
                         </ul>
                     )}
 
@@ -690,7 +797,7 @@ export default function ProjectDetail() {
                                 disabled={!pagination.hasPrevPage}
                                 onClick={() => setPage((current) => Math.max(1, current - 1))}
                             >
-                                ← Previous
+                                <ArrowLeftIcon size={14} /> Previous
                             </button>
                             <span className="meta">
                                 Page {pagination.page} of {pagination.totalPages}
@@ -707,7 +814,7 @@ export default function ProjectDetail() {
                     )}
                 </section>
 
-                <aside className="card members-section">
+                <SpotlightCard as="aside" tilt={0} className="card members-section">
                     <div className="section-head">
                         <div className="section-head-title">
                             <span className="section-icon">
@@ -724,6 +831,20 @@ export default function ProjectDetail() {
                             >
                                 {showMemberForm ? 'Cancel' : 'Invite'}
                             </button>
+                        )}
+                    </div>
+
+                    <div className="avatar-stack" aria-hidden="true">
+                        {members.slice(0, 6).map((member) => (
+                            <span
+                                key={member.id}
+                                className={`avatar avatar-sm tone-${accentFromString(member.name)}`}
+                            >
+                                {initials(member.name)}
+                            </span>
+                        ))}
+                        {members.length > 6 && (
+                            <span className="avatar avatar-sm avatar-more">+{members.length - 6}</span>
                         )}
                     </div>
 
@@ -773,7 +894,11 @@ export default function ProjectDetail() {
                                     (role === 'admin' && member.role === 'member'));
                             return (
                                 <li key={member.id} className="member">
-                                    <span className="avatar avatar-sm">{initials(member.name)}</span>
+                                    <span
+                                        className={`avatar avatar-sm tone-${accentFromString(member.name)}`}
+                                    >
+                                        {initials(member.name)}
+                                    </span>
                                     <div className="member-body">
                                         <strong>
                                             {member.name}
@@ -794,7 +919,7 @@ export default function ProjectDetail() {
                                             <option value="admin">admin</option>
                                         </select>
                                     ) : (
-                                        <span className={`badge badge-${member.role}`}>
+                                        <span className={`badge tone-${ROLE_TONES[member.role] || 'sky'}`}>
                                             {member.role}
                                         </span>
                                     )}
@@ -812,7 +937,7 @@ export default function ProjectDetail() {
                             );
                         })}
                     </ul>
-                </aside>
+                </SpotlightCard>
             </div>
 
             {activeTaskId && (
